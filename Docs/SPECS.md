@@ -1,0 +1,488 @@
+# Block Escape — Game Specification
+
+**Status:** Draft — gameplay rules established; implementation pending  
+**Engine:** Unity 6  
+**Language:** C#  
+**Reference:** Block Out! Color Sort Puzzle — Grand Games
+
+---
+
+## 1. Objective
+
+Recreate the core playable experience of the reference game, including fundamental puzzle mechanics, timer-based gameplay, level progression, and win/lose conditions.
+
+The implementation must be independently developed. Original game assets and source code must not be reused.
+
+The goal is to deliver five increasingly difficult, playable levels inspired by observed reference gameplay. Exact replication of every original level or unobserved mechanic is not required.
+
+## 2. Scope
+
+### 2.1 Required features
+
+- Interactive puzzle gameplay.
+- Free-form block dragging with collision constraints.
+- Grid-based block positioning and snapping.
+- Correct collision and obstruction behavior.
+- Multiple exit configurations.
+- Color-matching exit interactions.
+- Two-layer blocks.
+- Locked blocks and exits.
+- Shutters and hidden board regions.
+- Static inner boundaries.
+- Timer-based gameplay.
+- Three consumable types.
+- Two pre-level booster types.
+- Persistent consumable and booster inventories.
+- Win and lose conditions.
+- Five increasingly difficult levels.
+- Replay functionality.
+- Data-driven level definitions.
+- Public playable build.
+- Public source repository.
+
+### 2.2 Scope policy
+
+Implement verified reference mechanics and use observed gameplay as the design baseline.
+
+Exact replication of the original game's complete content is unnecessary. Five levels should demonstrate the established mechanics and progressively increase puzzle complexity.
+
+Unverified mechanics are not required.
+
+## 3. Gameplay Rules
+
+### 3.1 Board
+
+- Board consists of discrete spatial tiles.
+- Blocks occupy spatial positions on the board.
+- Blocks may have non-rectangular shapes.
+- Board boundaries constrain block movement.
+- Board configuration is defined through level data.
+- Board may contain static inner boundaries that occupy tiles.
+- Inner boundaries cannot be interacted with or moved.
+- Inner boundaries obstruct block movement like other solid objects.
+
+### 3.2 Blocks
+
+- Blocks have identifiable properties, including color.
+- Blocks occupy board positions.
+- Blocks may have different shapes and dimensions.
+- Most blocks are rectangular, but non-rectangular shapes are supported.
+- Blocks interact with other blocks, boundaries, and exits according to gameplay rules.
+- Blocks cannot rotate.
+
+### 3.3 Movement
+
+**Movement model: Free-form dragging with collision constraints and grid snapping on release.**
+
+- Player selects and drags a block.
+- Only one block can be dragged at a time.
+- Block follows dragging input without being restricted to discrete grid movement.
+- Movement is constrained by collisions and physical obstruction.
+- Blocks cannot overlap other solid objects.
+- Blocks can slide along other objects when dragging direction permits it.
+- Movement can occur in any direction.
+- Blocks cannot rotate.
+- When dragging ends, block snaps to its nearest valid grid position.
+- Collision constraints ensure a valid snapping position is available.
+- Invalid movement must not corrupt game state.
+
+### 3.4 Exits
+
+- Exits define valid block destinations.
+- Exit compatibility requires matching block and exit colors.
+- Multiple exits of the same color may exist in one level.
+- Exits may have different orientations and lengths.
+- An exit is represented as a one-dimensional opening along the board boundary.
+- Exit orientation determines the available direction through which blocks can leave the puzzle.
+- A block can enter an exit by overlapping it slightly.
+- Contact with any part of an exit can initiate the exit interaction, provided the block can physically pass through.
+- Partial obstruction prevents a block from exiting when its shape cannot pass through the available opening.
+- Successful exit interaction triggers an exit animation.
+- Exit animation cannot be interrupted.
+- The block disappears after completing the exit animation.
+- Its occupied space becomes available after removal.
+
+Exit capacity should follow the chosen level design. No additional capacity mechanics are required.
+
+### 3.5 Layered Blocks
+
+**Two-layer blocks with distinct outer and inner colors.**
+
+- A layered block has an outer color and an inner color.
+- The outer layer determines initial exit compatibility.
+- Sending the block through an exit matching its outer color removes the outer layer.
+- The block remains in its current position after removing the outer layer.
+- The remaining block becomes a normal block with its inner color.
+- Player must select the resulting block again to continue moving it.
+- Removing an outer layer counts as one freed unit for progression requirements.
+- Layer removal does not remove the remaining block from the board.
+- Blocks have at most two layers.
+
+### 3.6 Locks
+
+**Locks use freed-unit count as their unlocking condition.**
+
+Observed locked objects:
+
+- Locked blocks.
+- Locked exits.
+
+Rules:
+
+- Locked objects require a specified number of freed units before becoming available.
+- Locked blocks cannot move.
+- Locked blocks do not expose their underlying color.
+- Locked blocks are visually covered by a protective layer.
+- Locked exits cannot be used.
+- Unlocking is permanent within the current level.
+- Removing a layer from a layered block contributes one freed unit.
+- Removing a complete block contributes one freed unit.
+- No other unlocking conditions are required.
+
+### 3.7 Shutters
+
+**Shutters conceal board regions and reveal them after progression requirements are met.**
+
+- Shutters cover areas containing hidden blocks.
+- Covered regions cannot be interacted with.
+- Hidden blocks cannot be interacted with while their region remains covered.
+- Shutters open after a specified number of freed units.
+- Opening a shutter permanently reveals its covered region for the remainder of the level.
+- Revealed blocks and board areas become interactive.
+- Multiple shutters may exist in one level.
+- Shutters use freed-unit progression requirements.
+
+Shutter positions and unlocking thresholds must be configurable through level data.
+
+### 3.8 Timer
+
+**Timer is part of core gameplay.**
+
+Requirements:
+
+- Track remaining time.
+- Display remaining time to the player.
+- Timer starts when the player makes the first move.
+- Timer does not run before the first move.
+- Timer pauses while menus are open.
+- Timer continues during gameplay animations, including exit animations.
+- Trigger timeout behavior when time expires.
+- Integrate timeout with game state transitions.
+- Restore initial timer value on level restart.
+
+Observed duration ranges:
+
+- Normal levels: approximately 1–2 minutes.
+- Hard levels: approximately 2–3 minutes.
+
+Exact duration must be configurable through level data.
+
+### 3.9 Consumables
+
+**Three consumable types are required.**
+
+| Consumable | Effect | Activation |
+|---|---|---|
+| Freeze Time | Freezes timer for 30 seconds | Manual activation |
+| Eliminate Block | Removes a selected block | Player taps target block |
+| Eliminate Color | Removes a block of selected color | Player taps a block of desired color |
+
+Rules:
+
+- Consumables can be activated at any time during a level.
+- Consumables can be used repeatedly while inventory remains available.
+- Initial inventory is three of each consumable type.
+- Consumable inventory persists across levels.
+- Used consumables are not restored after losing or restarting a level.
+- Freeze Time pauses the timer for 30 seconds.
+- Eliminate Block removes the selected block.
+- Eliminate Color removes the selected block corresponding to the tapped color.
+- Consumable effects must update progression requirements where applicable.
+
+### 3.10 Boosters
+
+**Two booster types are required. Boosters are selected before entering a level and assigned to blocks at level start.**
+
+| Booster | Effect |
+|---|---|
+| Add Time | Adds 10 seconds when the boosted block is freed |
+| Destroy Nearby Block | Destroys the block closest to the boosted block when the boosted block is freed |
+
+Rules:
+
+- Boosters are selected before entering a level.
+- Each booster type can be selected at most once per level.
+- Both booster types can be selected for the same level.
+- Each selected booster is assigned to one randomly selected block.
+- Different booster types cannot share the same recipient block.
+- Each block can receive at most one booster.
+- Players cannot see booster assignments before entering the level.
+- Booster assignments and effects are revealed at the start of the level.
+- A booster is consumed when used.
+- Booster inventory persists across levels.
+- Boosters are consumed regardless of whether the player wins, loses, or retries the level.
+- Boosters are distinct from manually activated consumables.
+
+### 3.11 Progression Counter
+
+**Freed units track progression requirements.**
+
+A freed unit is registered when:
+
+- A normal block is successfully removed.
+- An outer layer of a layered block is successfully removed.
+
+Freed units contribute to:
+
+- Locked block unlocking.
+- Locked exit unlocking.
+- Shutter opening.
+
+Progression counter must update consistently across all relevant gameplay events.
+
+A remaining block after layer removal is still part of the puzzle and must eventually be removed to satisfy the win condition.
+
+### 3.12 Win Condition
+
+Player wins when all remaining blocks have been removed from the board.
+
+- Normal blocks must be successfully removed.
+- Layered blocks must have both layers removed and their remaining block successfully exited.
+- Removing an outer layer alone does not complete the level.
+
+### 3.13 Lose Condition
+
+Player loses when the timer expires.
+
+- Timeout triggers the lose state.
+- Gameplay actions must be restricted after entering a terminal state.
+- Restart allows the player to attempt the level again.
+
+No additional lose conditions are required.
+
+### 3.14 Replay and Restart
+
+Restart restores the initial level state:
+
+- Block positions.
+- Block properties and colors.
+- Layered block states.
+- Exit states.
+- Lock states.
+- Shutter states.
+- Hidden board regions.
+- Remaining time.
+- Timer activation state.
+- Level-specific gameplay state.
+
+Inventory behavior:
+
+- Consumable and booster inventories persist across levels.
+- Used consumables are not restored by restarting.
+- Used boosters are not restored by restarting.
+- Selected boosters are consumed according to their usage rules.
+- Unused inventory remains available.
+
+## 4. Level Design
+
+Five playable levels are required.
+
+| Level | Difficulty | Design objective |
+|---|---|---|
+| 1 | Very easy | Introduce basic movement and objectives |
+| 2 | Easy | Reinforce fundamental rules |
+| 3 | Medium | Introduce additional constraints |
+| 4 | Hard | Combine multiple constraints |
+| 5 | Very hard | Require mastery of core mechanics |
+
+Difficulty must increase through meaningful puzzle complexity.
+
+Possible difficulty dimensions:
+
+- Number of blocks.
+- Board dimensions.
+- Block shapes and arrangements.
+- Number, orientation, and placement of exits.
+- Static inner boundaries.
+- Obstructions.
+- Layered blocks.
+- Locked blocks and exits.
+- Shutters and hidden regions.
+- Interaction dependencies.
+- Available time.
+
+These are design options, not mandatory mechanics for every level.
+
+Level progression should introduce mechanics progressively rather than introducing every mechanic simultaneously.
+
+## 5. Technical Requirements
+
+### 5.1 Engine
+
+Unity 6 with C#.
+
+### 5.2 Architecture
+
+Separate gameplay rules from Unity presentation.
+
+Core gameplay logic should be testable without depending on:
+
+- MonoBehaviour lifecycle.
+- GameObjects.
+- Transforms.
+- Rendering.
+- Input devices.
+- Animation playback.
+
+Unity handles presentation, input, physics integration where appropriate, and scene lifecycle.
+
+Core gameplay simulation owns authoritative game state and rule validation.
+
+### 5.3 Data-driven Levels
+
+Level definitions must be separate from gameplay logic.
+
+Level data should define:
+
+- Board dimensions and configuration.
+- Block positions and shapes.
+- Block colors and layers.
+- Exit positions, orientations, lengths, and colors.
+- Static inner boundaries.
+- Lock conditions.
+- Shutter positions and unlocking thresholds.
+- Initial timer duration.
+- Other level-specific parameters.
+
+New levels should be addable without modifying core rule implementations.
+
+### 5.4 Deterministic Simulation
+
+Given identical initial state and identical valid actions, gameplay simulation should produce identical results.
+
+- Timer behavior must have explicitly controlled time advancement.
+- Random booster assignment must use a controlled random source if deterministic reproduction is required.
+- Gameplay state transitions must not depend on rendering frame rate.
+- Collision and snapping results must be reproducible for equivalent inputs.
+
+### 5.5 State Integrity
+
+- Invalid actions must not corrupt state.
+- State transitions must be consistent.
+- Restart must restore the appropriate initial level state.
+- Terminal states must prevent inappropriate gameplay actions.
+- Blocks must not occupy overlapping invalid positions.
+- Exit interactions must respect collision and obstruction rules.
+- Progression counters must update consistently when blocks or layers are freed.
+- Locked objects and shutters must respond correctly to progression changes.
+- Inventory consumption must be consistent across level transitions and retries.
+
+### 5.6 Testing
+
+Test core gameplay independently of presentation.
+
+Required test areas:
+
+- Block selection and movement validation.
+- Free-form dragging constraints.
+- Collision and obstruction.
+- Grid snapping.
+- Non-rectangular block movement.
+- Exit compatibility.
+- Exit obstruction and removal.
+- Exit animation completion.
+- Layer removal and color transition.
+- Freed-unit progression counting.
+- Lock conditions.
+- Shutter unlocking and revelation.
+- Timer activation.
+- Timer pausing in menus.
+- Timer advancement during animations.
+- Timer expiration.
+- Freeze Time effect.
+- Eliminate Block effect.
+- Eliminate Color effect.
+- Booster assignment and consumption.
+- Add Time effect.
+- Destroy Nearby Block effect.
+- Win/lose conditions.
+- Restart restoration.
+- Persistent inventory behavior.
+- Deterministic simulation.
+
+## 6. Acceptance Criteria
+
+- [ ] Unity 6 project builds successfully.
+- [ ] Five playable levels.
+- [ ] Increasing difficulty from level 1 to level 5.
+- [ ] Free-form block dragging.
+- [ ] Collision-aware movement.
+- [ ] Grid snapping on release.
+- [ ] Non-rotating blocks.
+- [ ] Support for non-rectangular blocks.
+- [ ] Static inner boundaries work correctly.
+- [ ] Exit interactions match defined rules.
+- [ ] Multiple exits with different orientations and lengths are supported.
+- [ ] Color matching works correctly.
+- [ ] Layered blocks work correctly.
+- [ ] Layer removal contributes to progression requirements.
+- [ ] Locked blocks and exits unlock correctly.
+- [ ] Shutters reveal hidden areas correctly.
+- [ ] Timer starts on first move.
+- [ ] Timer pauses in menus.
+- [ ] Timer continues during animations.
+- [ ] Timer functions correctly.
+- [ ] Freeze Time consumable works for 30 seconds.
+- [ ] Eliminate Block consumable works.
+- [ ] Eliminate Color consumable works.
+- [ ] Add Time booster adds 10 seconds.
+- [ ] Destroy Nearby Block booster works.
+- [ ] Boosters are assigned and consumed correctly.
+- [ ] Consumable and booster inventories persist across levels.
+- [ ] Win condition works.
+- [ ] Lose condition works.
+- [ ] Replay restores initial level state according to inventory rules.
+- [ ] Level data is separated from gameplay code.
+- [ ] Core gameplay logic is independently testable.
+- [ ] Public build works.
+- [ ] Public repository is available.
+- [ ] README answers all four assignment questions.
+- [ ] AI log contains 5–15 lines.
+
+## 7. Out of Scope
+
+- Monetization.
+- Advertisements.
+- Online services.
+- User accounts.
+- Original proprietary assets.
+- Unobserved advanced mechanics.
+- Puzzle generation.
+- Sophisticated automated solvers.
+- Additional consumable types.
+- Additional booster types.
+- Additional lose conditions.
+- Unnecessary visual polish.
+
+## 8. Design Constraints
+
+The implementation does not need to reproduce every detail of the original game.
+
+The five levels should be designed around verified mechanics and observed gameplay patterns.
+
+The following values must be configurable through level data:
+
+- Board dimensions.
+- Block configurations.
+- Exit configurations.
+- Lock thresholds.
+- Shutter thresholds.
+- Initial timer duration.
+
+Inventory quantities and consumable/booster effects should be configurable through game configuration rather than hardcoded into individual levels.
+
+The implementation should prioritize correct gameplay, reliable state transitions, deterministic core logic, and maintainable level configuration over visual fidelity.
+
+---
+
+**Document status:** Draft — gameplay rules established; implementation pending.
