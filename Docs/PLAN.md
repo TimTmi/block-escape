@@ -12,7 +12,11 @@ Separate core gameplay simulation from Unity-specific systems.
 
 Implement one complete playable level before expanding to five levels.
 
-Use verified reference behavior as source of truth.
+Use verified reference behavior and SPEC.md as the source of truth.
+
+Implement mechanics incrementally, validating each system before introducing dependent systems.
+
+Prefer simple, maintainable architecture over unnecessary abstractions.
 
 ## 2. Architecture
 
@@ -21,15 +25,21 @@ Use verified reference behavior as source of truth.
 Plain C# gameplay implementation.
 
 Responsibilities:
-- Board representation.
-- Block state.
-- Exit state.
-- Movement validation.
-- Continuous movement resolution.
-- Collision and obstruction handling.
-- Timer state.
+- Board representation and spatial occupancy.
+- Block state, shape, color, and layers.
+- Exit state and compatibility.
+- Static boundaries and collision constraints.
+- Movement validation and grid snapping.
+- Freed-unit progression tracking.
+- Lock and shutter conditions.
+- Timer state and advancement.
+- Consumable effects.
+- Booster assignment and effects.
 - Win/lose evaluation.
-- Restart state restoration.
+- Level initialization and state restoration.
+- Inventory state and consumption.
+
+Core gameplay logic must not depend on Unity-specific presentation systems.
 
 ### 2.2 Unity Presentation
 
@@ -37,9 +47,16 @@ Responsibilities:
 - Board rendering.
 - Block visualization.
 - Exit visualization.
-- Player input.
-- Movement animations.
+- Static boundary visualization.
+- Shutter and lock visualization.
+- Player input and block dragging.
+- Collision-aware movement presentation.
+- Grid snapping presentation.
+- Movement and exit animations.
+- Layer removal animations.
 - Timer UI.
+- Consumable UI and targeting.
+- Booster selection UI.
 - Win/lose screens.
 - Level progression.
 - Replay controls.
@@ -52,75 +69,140 @@ Use Unity-compatible data assets for level configuration.
 
 Responsibilities:
 - Board dimensions.
-- Initial block positions.
-- Block properties.
-- Exit positions and properties.
-- Locks and other verified mechanics.
+- Initial block positions and shapes.
+- Block colors and layers.
+- Exit positions, orientations, lengths, and colors.
+- Static inner boundaries.
+- Lock conditions.
+- Shutter positions and unlocking thresholds.
 - Initial timer duration.
 - Other level-specific parameters.
 
-### 2.4 Testing
+New levels should be addable without modifying core gameplay implementations.
+
+### 2.4 Game Configuration and Inventory
+
+Separate persistent game configuration and inventory from individual level definitions.
+
+Responsibilities:
+- Initial consumable quantities.
+- Consumable effect parameters.
+- Booster effect parameters.
+- Available booster types.
+- Persistent consumable inventory.
+- Persistent booster inventory.
+- Booster selection before entering a level.
+
+Inventory must persist across level transitions and retries according to SPEC.md.
+
+### 2.5 Testing
 
 Use Unity Test Framework.
 
 Keep core simulation tests independent of scene rendering.
 
+Test gameplay rules, state transitions, and interactions independently of presentation.
+
 ## 3. Implementation Milestones
 
-### M0 — Reference Research
+### M0 — Reference Research and Specification
 
-- [ ] Inspect reference gameplay.
-- [ ] Document board representation.
-- [ ] Verify movement directions.
-- [ ] Verify continuous movement termination.
-- [ ] Verify collision behavior.
-- [ ] Verify exit interactions.
-- [ ] Verify timer behavior.
-- [ ] Verify win/lose conditions.
-- [ ] Investigate observed advanced mechanics.
-- [ ] Update SPEC.md.
+- [x] Inspect reference gameplay.
+- [x] Document board representation.
+- [x] Verify free-form dragging behavior.
+- [x] Verify collision and obstruction behavior.
+- [x] Verify grid snapping on release.
+- [x] Verify exit interactions.
+- [x] Verify layered block behavior.
+- [x] Verify lock conditions.
+- [x] Verify shutter behavior.
+- [x] Verify timer activation and pausing.
+- [x] Verify consumable and booster behavior.
+- [x] Verify win/lose conditions.
+- [x] Update SPEC.md.
 
-**Deliverable:** Verified gameplay specification.
+**Deliverable:** Gameplay specification based on observed behavior.
 
 ### M1 — Core Simulation
 
-- [ ] Define board representation.
-- [ ] Define block model.
+- [ ] Define board representation and spatial occupancy.
+- [ ] Define block model, including shape and color.
+- [ ] Define layered block state.
 - [ ] Define exit model.
-- [ ] Implement movement validation.
-- [ ] Implement continuous movement resolution.
-- [ ] Implement obstruction handling.
-- [ ] Implement exit interactions.
-- [ ] Implement timer state.
+- [ ] Define static boundaries.
+- [ ] Implement block movement validation.
+- [ ] Implement collision and obstruction handling.
+- [ ] Implement grid snapping.
+- [ ] Implement exit compatibility and removal.
+- [ ] Implement layer removal.
+- [ ] Implement freed-unit progression tracking.
+- [ ] Implement lock conditions.
+- [ ] Implement timer state and advancement.
 - [ ] Implement win/lose evaluation.
-- [ ] Implement complete state reset.
+- [ ] Implement level initialization and state reset.
 - [ ] Write automated tests.
 
-**Deliverable:** Testable C# gameplay simulation.
+**Deliverable:** Testable C# gameplay simulation supporting fundamental puzzle mechanics.
 
 ### M2 — Minimal Playable Prototype
 
 - [ ] Create Unity project structure.
 - [ ] Create board visualization.
-- [ ] Render blocks and exits.
-- [ ] Implement player input.
-- [ ] Connect input to core simulation.
-- [ ] Animate resolved movement.
-- [ ] Display timer.
+- [ ] Render blocks, exits, and boundaries.
+- [ ] Implement block selection and dragging.
+- [ ] Connect dragging to core movement validation.
+- [ ] Implement collision-aware movement presentation.
+- [ ] Implement grid snapping on release.
+- [ ] Animate block removal through exits.
+- [ ] Implement timer UI.
+- [ ] Implement first-move timer activation.
 - [ ] Implement win/lose UI.
 - [ ] Implement restart.
 
-**Deliverable:** One complete playable level.
+**Deliverable:** One complete playable level using fundamental gameplay mechanics.
 
-### M3 — Gameplay Expansion
+### M3 — Gameplay Systems Expansion
 
-- [ ] Implement verified lock mechanics.
-- [ ] Implement verified special mechanics.
-- [ ] Validate timer interactions.
-- [ ] Validate edge cases.
-- [ ] Test interactions between gameplay systems.
+#### 3.1 Advanced Board Mechanics
 
-**Deliverable:** Complete verified gameplay feature set.
+- [ ] Implement non-rectangular block support.
+- [ ] Implement layered block interactions.
+- [ ] Implement static inner boundaries.
+- [ ] Implement locked blocks and exits.
+- [ ] Implement shutters and hidden board regions.
+- [ ] Connect locks and shutters to freed-unit progression.
+- [ ] Test interactions between progression-dependent systems.
+
+#### 3.2 Consumables
+
+- [ ] Implement consumable inventory.
+- [ ] Implement Freeze Time.
+- [ ] Implement Eliminate Block targeting.
+- [ ] Implement Eliminate Color targeting.
+- [ ] Implement inventory consumption.
+- [ ] Implement persistent inventory across levels and retries.
+
+#### 3.3 Boosters
+
+- [ ] Implement pre-level booster selection.
+- [ ] Implement random booster assignment.
+- [ ] Prevent different boosters from sharing a recipient block.
+- [ ] Implement Add Time effect.
+- [ ] Implement Destroy Nearby Block effect.
+- [ ] Implement booster consumption.
+- [ ] Implement persistent booster inventory.
+- [ ] Validate progression updates caused by booster effects.
+
+#### 3.4 System Integration
+
+- [ ] Validate timer behavior during animations.
+- [ ] Validate menu timer pausing.
+- [ ] Validate consumable and booster interactions.
+- [ ] Validate terminal-state restrictions.
+- [ ] Validate restart and inventory persistence.
+- [ ] Test interactions between all gameplay systems.
+
+**Deliverable:** Complete gameplay feature set defined in SPEC.md.
 
 ### M4 — Five-Level Content
 
@@ -129,51 +211,105 @@ Keep core simulation tests independent of scene rendering.
 - [ ] Design level 3.
 - [ ] Design level 4.
 - [ ] Design level 5.
+- [ ] Configure level-specific timer durations.
+- [ ] Configure locks and shutter thresholds.
+- [ ] Introduce mechanics progressively.
 - [ ] Validate level solvability.
 - [ ] Verify increasing difficulty.
 - [ ] Implement level progression.
 - [ ] Implement replay.
 
-**Deliverable:** Five playable levels.
+**Deliverable:** Five playable levels with increasing difficulty.
 
 ### M5 — Validation and Release
 
 - [ ] Run automated tests.
 - [ ] Playtest all five levels.
 - [ ] Fix gameplay defects.
+- [ ] Verify movement and collision behavior.
+- [ ] Verify exit and progression behavior.
 - [ ] Verify timer and terminal states.
+- [ ] Verify consumable and booster behavior.
+- [ ] Verify inventory persistence.
 - [ ] Verify restart behavior.
 - [ ] Verify public build.
 - [ ] Publish repository.
 - [ ] Write README.
-- [ ] Write AI-LOG.md.
+- [ ] Finalize AI-LOG.md.
 - [ ] Optionally record one-minute gameplay video.
 
 **Deliverable:** Submission-ready project.
 
 ## 4. Testing Strategy
 
-### Unit Tests
+### 4.1 Unit Tests
 
+**Board and Movement**
 - Valid movement.
 - Invalid movement.
-- Continuous movement termination.
+- Collision constraints.
+- Sliding along obstacles.
 - Board boundaries.
-- Block obstruction.
-- Exit compatibility.
-- Timer expiration.
-- Win/lose transitions.
-- State restoration.
+- Grid snapping.
+- Non-rectangular block occupancy.
 
-### Integration Tests
+**Blocks and Exits**
+- Exit compatibility.
+- Exit obstruction.
+- Successful block removal.
+- Layer removal.
+- Inner-color transition.
+- Exit animation completion and state transition.
+
+**Progression**
+- Freed-unit counting.
+- Layer removal progression.
+- Locked block unlocking.
+- Locked exit unlocking.
+- Shutter unlocking.
+- Multiple progression thresholds.
+
+**Timer**
+- First-move activation.
+- Timer advancement.
+- Menu pausing.
+- Timer advancement during animations.
+- Timer expiration.
+- Freeze Time effect.
+- Add Time booster effect.
+
+**Consumables and Boosters**
+- Consumable inventory consumption.
+- Eliminate Block targeting.
+- Eliminate Color targeting.
+- Booster assignment.
+- Booster recipient uniqueness.
+- Destroy Nearby Block target selection.
+- Booster consumption.
+- Persistent inventory behavior.
+
+**Game State**
+- Win/lose transitions.
+- Terminal-state restrictions.
+- Restart restoration.
+- Deterministic simulation.
+
+### 4.2 Integration Tests
 
 - Movement and exit interaction.
+- Layer removal and progression.
 - Multiple blocks and obstruction.
+- Locks and progression counter.
+- Shutters and hidden blocks.
 - Timer and game state.
+- Consumables and progression.
+- Boosters and progression.
 - Restart after partial completion.
 - Level loading and initialization.
+- Inventory persistence across levels.
+- Booster consumption after losing or restarting.
 
-### Manual Playtesting
+### 4.3 Manual Playtesting
 
 Test all five levels.
 
@@ -181,7 +317,11 @@ Check:
 - Solvability.
 - Unexpected deadlocks.
 - Input responsiveness.
+- Collision behavior.
+- Grid snapping.
 - Timer fairness.
+- Consumable usability.
+- Booster behavior.
 - Difficulty progression.
 - Visual clarity.
 
@@ -191,28 +331,39 @@ Maintain:
 
 | File | Purpose |
 |---|---|
-| SPEC.md | Verified requirements and gameplay rules |
-| PLAN.md | Milestones and implementation progress |
+| SPEC.md | Gameplay requirements and verified rules |
+| PLAN.md | Development milestones and implementation progress |
 | AI-LOG.md | AI usage, 5–15 lines |
 | README.md | Assignment's four required answers |
 
-Update SPEC when verified rules change.
+Update SPEC.md when gameplay requirements or verified rules change.
 
-Update PLAN when implementation progress changes.
+Update PLAN.md when implementation progress or development strategy changes.
 
 Keep assumptions and verified observations distinguishable.
 
 ## 6. Scope Control
 
-Do not prioritize puzzle generators, automated solvers, difficulty analyzers, advanced tooling, or unnecessary abstractions.
+Do not prioritize:
+- Puzzle generators.
+- Automated solvers.
+- Difficulty analyzers.
+- Advanced development tooling.
+- Unnecessary abstractions.
+- Unnecessary visual polish.
+- Mechanics outside SPEC.md.
 
 Core playable requirements take priority.
+
+Implement only the two defined booster types and three defined consumable types.
 
 ## 7. Definition of Done
 
 - Five playable levels.
-- Verified core gameplay rules.
+- Core gameplay mechanics implemented.
 - Timer-based win/lose loop.
+- Consumables and boosters functional.
+- Persistent inventory behavior.
 - Replay functionality.
 - Increasing level difficulty.
 - Data-driven level configuration.
