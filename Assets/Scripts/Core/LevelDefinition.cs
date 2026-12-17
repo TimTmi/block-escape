@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace BlockEscape.Core
+{
+    /// <summary>
+    /// A level's starting data, free of Unity types. The Unity level asset converts to
+    /// this, and tests build it directly.
+    /// </summary>
+    public sealed class LevelDefinition
+    {
+        public LevelDefinition(Board board, IEnumerable<BlockDefinition> blocks, IEnumerable<Exit> exits)
+        {
+            Board = board ?? throw new ArgumentNullException(nameof(board));
+            Blocks = (blocks ?? throw new ArgumentNullException(nameof(blocks))).ToList();
+            Exits = (exits ?? throw new ArgumentNullException(nameof(exits))).ToList();
+        }
+
+        public Board Board { get; }
+        public IReadOnlyList<BlockDefinition> Blocks { get; }
+        public IReadOnlyList<Exit> Exits { get; }
+
+        /// <summary>Every rule the level breaks, as readable messages. Empty when the level is valid.</summary>
+        public IReadOnlyList<string> Validate()
+        {
+            var errors = new List<string>();
+
+            if (Board.Tiles.Count == 0)
+                errors.Add("The board has no playable tiles.");
+
+            var occupiedBy = new Dictionary<Cell, int>();
+            for (int i = 0; i < Blocks.Count; i++)
+            {
+                if (Blocks[i] == null)
+                {
+                    errors.Add($"Block {i} is missing.");
+                    continue;
+                }
+                if (Blocks[i].Color.Value == null)
+                    errors.Add($"Block {i} has no color.");
+                foreach (var cell in Blocks[i].Shape.CellsAt(Blocks[i].Origin))
+                {
+                    if (!Board.IsPlayable(cell))
+                        errors.Add($"Block {i} covers {cell}, which is not a playable tile.");
+                    else if (occupiedBy.TryGetValue(cell, out int other))
+                        errors.Add($"Block {i} overlaps block {other} at {cell}.");
+                    else
+                        occupiedBy.Add(cell, i);
+                }
+            }
+
+            var openingOf = new Dictionary<(Cell, Direction), int>();
+            for (int i = 0; i < Exits.Count; i++)
+            {
+                var exit = Exits[i];
+                if (exit == null)
+                {
+                    errors.Add($"Exit {i} is missing.");
+                    continue;
+                }
+                if (exit.Color.Value == null)
+                    errors.Add($"Exit {i} has no color.");
+                foreach (var cell in exit.Cells)
+                {
+                    if (!Board.IsBoundaryEdge(cell, exit.Side))
+                        errors.Add($"Exit {i}: the {exit.Side} side of {cell} is not a board edge.");
+                    else if (openingOf.TryGetValue((cell, exit.Side), out int other))
+                        errors.Add($"Exit {i} overlaps exit {other} on the {exit.Side} side of {cell}.");
+                    else
+                        openingOf.Add((cell, exit.Side), i);
+                }
+            }
+
+            // Not a solvability check: only that every block color has somewhere to leave.
+            var exitColors = new HashSet<ColorId>(Exits.Where(e => e != null).Select(e => e.Color));
+            for (int i = 0; i < Blocks.Count; i++)
+            {
+                var color = Blocks[i]?.Color ?? default;
+                if (color.Value != null && !exitColors.Contains(color))
+                    errors.Add($"Block {i} is {color}, but no exit is {color}.");
+            }
+
+            return errors;
+        }
+    }
+}

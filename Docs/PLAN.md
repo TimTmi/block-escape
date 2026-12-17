@@ -67,6 +67,8 @@ Presentation must not independently implement gameplay rules.
 
 Use Unity-compatible data assets for level configuration.
 
+Levels are ScriptableObject assets in the Unity layer. Each asset converts to a plain C# level definition owned by the core, so the core and its tests never depend on Unity types. The core validates a level definition when it loads it. The board tile layout and block shapes are written as text grid rows, so levels can be edited in the default Inspector; a custom level editor may replace this once the level data shape is stable (M4). Each color is its own asset holding its display color; level assets reference color assets rather than naming them, so a color cannot be mistyped and renaming one does not break levels. On conversion each color asset becomes a plain color id, and the core compares colors by id only.
+
 Responsibilities:
 - Board tile layout (which tiles are playable).
 - Initial block positions and shapes.
@@ -125,10 +127,10 @@ Test gameplay rules, state transitions, and interactions independently of presen
 
 ### M1 — Core Simulation
 
-- [ ] Define board representation as a set of playable tiles, with per-tile spatial occupancy.
-- [ ] Define block model: single-layer, colored, occupying a set of cells (M1 levels use rectangular blocks).
-- [ ] Define exit model: an opening along a straight run of board-edge tile sides.
-- [ ] Define the board boundary as the edges between playable and non-playable tiles (M1 levels use rectangular boards).
+- [x] Define board representation as a set of playable tiles, with per-tile spatial occupancy.
+- [x] Define block model: single-layer, colored, occupying a set of cells (M1 levels use rectangular blocks).
+- [x] Define exit model: an opening along a straight run of board-edge tile sides.
+- [x] Define the board boundary as the edges between playable and non-playable tiles (M1 levels use rectangular boards).
 - [ ] Implement block movement validation.
 - [ ] Implement collision and obstruction handling.
 - [ ] Implement grid snapping.
@@ -205,6 +207,7 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 
 ### M4 — Five-Level Content
 
+- [ ] Optionally build a custom Inspector level editor (tile, block and exit painting, live validation) on the existing level asset format.
 - [ ] Design level 1.
 - [ ] Design level 2.
 - [ ] Design level 3.

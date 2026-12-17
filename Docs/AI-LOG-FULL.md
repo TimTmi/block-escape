@@ -1,0 +1,5 @@
+| Việc | Công cụ | AI làm gì | Bạn phải sửa gì |
+|---|---|---|---|
+| Documentation | ChatGPT (web) | Tạo bản draft cho SPECS và PLAN | Kiểm tra yêu cầu, đối chiếu gameplay thực tế, sửa các giả định chưa chính xác và hoàn thiện tài liệu. |
+| Core model M1 (board, block, exit, kiểm tra level) + test setup | Claude Code | Viết core C# thuần (asmdef chặn dùng UnityEngine): Board là tập ô chơi được, BlockShape, Exit, LevelDefinition có validate, Puzzle; parser text-grid; 31 EditMode test, chạy qua Unity MCP | Chọn lưu level bằng ScriptableObject; bổ sung luật SPECS còn thiếu (shutter chặn di chuyển); yêu cầu chừa chỗ cho lock/shutter/layer; chỉ ra màu dạng chuỗi dễ gõ sai nên đổi sang mỗi màu một asset; hỏi lại tên hằng `Filled`/`Tile` khó hiểu trong GridText, đổi thành `Solid`/`Open`. |
+| Review code M1 trước commit | Claude Code | Review diff, phát hiện validate level bỏ sót hai lỗi: block có màu không exit nào khớp (level không thể thắng) và màu rỗng (`default(ColorId)` bỏ qua constructor); bổ sung hai kiểm tra vào `LevelDefinition.Validate` kèm 2 test (33/33 pass) | Yêu cầu review trước khi commit; duyệt hai lỗi cần sửa. |
