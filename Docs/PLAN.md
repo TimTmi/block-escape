@@ -134,7 +134,7 @@ Test gameplay rules, state transitions, and interactions independently of presen
 - [x] Implement block movement validation.
 - [x] Implement collision and obstruction handling.
 - [x] Implement grid snapping.
-- [ ] Implement exit compatibility and removal.
+- [x] Implement exit compatibility and removal.
 - [ ] Implement timer state and advancement.
 - [ ] Implement win/lose evaluation.
 - [ ] Implement level initialization and state reset.

@@ -314,7 +314,7 @@ namespace BlockEscape.Core.Tests
                 puzzle.DragTo(At(2.6, 2.9));
                 puzzle.EndDrag();
                 puzzle.BeginDrag(puzzle.Blocks[1]);
-                puzzle.DragTo(At(-1, -1));
+                puzzle.DragTo(At(-1, 3)); // up-left: away from the exits under row 0
                 puzzle.EndDrag();
             }
 

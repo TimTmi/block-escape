@@ -49,8 +49,10 @@ namespace BlockEscape.Core
         public bool IsFree(Cell cell) => Board.IsPlayable(cell) && BlockAt(cell) == null;
 
         /// <summary>Whether the player may pick this block up. Later rules (locks) add their check here.</summary>
-        public bool CanMove(Block block) =>
-            block != null && block.Id >= 0 && block.Id < _blocks.Count && _blocks[block.Id] == block;
+        public bool CanMove(Block block) => Owns(block) && block.State == BlockState.InPlay;
+
+        /// <summary>Whether a block may leave through an exit: their colors match. Later rules (locked exits) add their check here.</summary>
+        public bool CanExitThrough(Block block, Exit exit) => block.Color == exit.Color;
 
         /// <summary>Picks a block up. False, with no change, while another block is dragged or this one cannot move.</summary>
         public bool BeginDrag(Block block)
@@ -71,7 +73,8 @@ namespace BlockEscape.Core
         /// opening it reaches. Where both axes are free from the start, the axis nearer the
         /// drag direction goes first. It stops only when neither axis can move closer, so
         /// calling again with the same target changes nothing. It never overlaps anything
-        /// that is not free.
+        /// that is not free, except the opening of an exit it can leave through: poking
+        /// into one starts the block Exiting at the tile flush against it and ends the drag.
         /// </summary>
         public Position DragTo(Position target)
         {
@@ -82,32 +85,74 @@ namespace BlockEscape.Core
             do
             {
                 before = block.Position;
-                block.Position = Sweep(block, target, alongX: xFirst);
-                block.Position = Sweep(block, target, alongX: !xFirst);
+                if (SweepOrExit(block, target, alongX: xFirst) || SweepOrExit(block, target, alongX: !xFirst))
+                    break;
             }
             while (block.Position != before);
             return block.Position;
         }
 
-        /// <summary>Drops the dragged block, snapping it to the nearest tile.</summary>
-        public void EndDrag()
+        /// <summary>
+        /// Drops the dragged block, snapping it to the nearest tile. Throws when no block is
+        /// dragged, including after DragTo ended the drag because the block entered an exit:
+        /// check DraggedBlock first.
+        /// </summary>
+        public void EndDrag() => Drop(RequireDraggedBlock());
+
+        /// <summary>
+        /// Removes a block whose exit animation has finished, freeing its tiles. Until then
+        /// an Exiting block still covers them. Throws, with no change, for any block that is
+        /// not Exiting.
+        /// </summary>
+        public void CompleteExit(Block block)
         {
-            var block = RequireDraggedBlock();
+            if (!Owns(block) || block.State != BlockState.Exiting)
+                throw new InvalidOperationException($"{block?.ToString() ?? "null"} is not leaving through an exit.");
+
+            foreach (var cell in block.CoveredTiles)
+                _occupancy.Remove(cell);
+            block.State = BlockState.Removed;
+        }
+
+        private bool Owns(Block block) =>
+            block != null && block.Id >= 0 && block.Id < _blocks.Count && _blocks[block.Id] == block;
+
+        private Block RequireDraggedBlock() =>
+            DraggedBlock ?? throw new InvalidOperationException("No block is being dragged.");
+
+        /// <summary>Snaps the dragged block to the nearest tile and parks it there.</summary>
+        private void Drop(Block block)
+        {
             // Always free: the nearest tile's cells are a subset of the tiles the block
-            // overlaps now, and DragTo only ever leaves it where every overlapped tile is free.
+            // overlaps now, and DragTo only ever leaves it where every overlapped tile is
+            // free, or pokes at most BodyInset + 1 units into an exit opening.
             block.Position = Position.FromCell(block.Position.NearestCell());
             foreach (var cell in block.CoveredTiles)
                 _occupancy.Add(cell, block);
             DraggedBlock = null;
         }
 
-        private Block RequireDraggedBlock() =>
-            DraggedBlock ?? throw new InvalidOperationException("No block is being dragged.");
+        /// <summary>
+        /// Sweeps the dragged block along one axis. If it ends poking into an exit opening it
+        /// starts leaving: it is dropped flush against the exit as Exiting, and true is returned.
+        /// </summary>
+        private bool SweepOrExit(Block block, Position target, bool alongX)
+        {
+            block.Position = Sweep(block, target, alongX);
+            var exit = ExitEntered(block, block.Position);
+            if (exit == null)
+                return false;
+
+            Drop(block);
+            block.State = BlockState.Exiting;
+            block.Exit = exit;
+            return true;
+        }
 
         /// <summary>
         /// Moves the block along one axis towards target and returns where it stops: blocked,
-        /// at target, or at the first point where the other axis can move towards target
-        /// (the first chance to turn).
+        /// at target, poking into an exit opening, or at the first point where the other axis
+        /// can move towards target (the first chance to turn).
         /// </summary>
         private Position Sweep(Block block, Position target, bool alongX)
         {
@@ -118,7 +163,7 @@ namespace BlockEscape.Core
                 if (step == position)
                     return position;
                 position = step;
-                if (blocked || Advance(block, position, target, !alongX, out _) != position)
+                if (blocked || !IsOverFreeTiles(block, position) || Advance(block, position, target, !alongX, out _) != position)
                     return position;
             }
         }
@@ -177,6 +222,56 @@ namespace BlockEscape.Core
             return current + direction * (distance == 0 ? u : distance);
         }
 
-        private bool Fits(Block block, Position position) => block.Shape.TilesUnder(position).All(IsFree);
+        private bool Fits(Block block, Position position) =>
+            IsOverFreeTiles(block, position) || ExitEntered(block, position) != null;
+
+        private bool IsOverFreeTiles(Block block, Position position) => block.Shape.TilesUnder(position).All(IsFree);
+
+        /// <summary>
+        /// The exit whose opening the body pokes into at position, if the block can leave
+        /// through it: every tile under the body that is not free lies just outside that
+        /// opening, and the way out is clear. Null otherwise, including when the body is over
+        /// free tiles only.
+        /// </summary>
+        private Exit ExitEntered(Block block, Position position)
+        {
+            var outside = block.Shape.TilesUnder(position).Where(tile => !IsFree(tile)).ToList();
+            if (outside.Count == 0)
+                return null;
+
+            // A fitting body pokes in at most BodyInset + 1 units and is off the opening's
+            // width by at most BodyInset, so the nearest tile is the one flush against it.
+            var origin = position.NearestCell();
+            return Exits.FirstOrDefault(exit =>
+                CanExitThrough(block, exit)
+                && outside.All(tile => exit.DistancePast(tile) == 1 && exit.Spans(tile))
+                && IsWayOutClear(block.Shape, origin, exit));
+        }
+
+        /// <summary>
+        /// Whether a block at origin can slide straight out through exit: it starts on the
+        /// inner side of the opening, every board tile its cells pass over is free, and every
+        /// cell crosses the opening within its width. Past the opening the way is open.
+        /// Partial obstruction (a block wider than the opening, or a blocked lane in front of
+        /// a recessed cell) fails here.
+        /// </summary>
+        private bool IsWayOutClear(BlockShape shape, Cell origin, Exit exit)
+        {
+            var cells = shape.CellsAt(origin).ToList();
+            if (cells.Any(cell => exit.DistancePast(cell) > 0))
+                return false;
+
+            int slide = 1 - cells.Min(exit.DistancePast);
+            for (int distance = 1; distance <= slide; distance++)
+            {
+                foreach (var cell in cells)
+                {
+                    var moved = cell.Neighbor(exit.Side, distance);
+                    if (exit.DistancePast(moved) > 0 ? !exit.Spans(moved) : !IsFree(moved))
+                        return false;
+                }
+            }
+            return true;
+        }
     }
 }
