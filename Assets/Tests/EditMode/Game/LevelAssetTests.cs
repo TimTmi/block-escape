@@ -95,6 +95,29 @@ namespace BlockEscape.Game.Tests
             Assert.That(exception.Errors[2], Does.StartWith("Exit 0:"));
         }
 
+        [Test]
+        public void DisplayColors_MapsEachUsedColorIdToItsDisplayColor_SkippingMissingOnes()
+        {
+            using (var so = new SerializedObject(_red))
+            {
+                so.FindProperty("_display").colorValue = Color.red;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            var level = NewLevel("..");
+            AddBlock(level, _red, "#", new Vector2Int(0, 0));
+            AddBlock(level, null, "#", new Vector2Int(1, 0));
+            AddExit(level, _red, new Vector2Int(0, 0), Direction.Up, 1);
+            AddExit(level, _blue, new Vector2Int(1, 0), Direction.Up, 1);
+
+            var colors = level.DisplayColors();
+
+            Assert.That(colors, Is.EquivalentTo(new Dictionary<ColorId, Color>
+            {
+                { new ColorId("Red"), Color.red },
+                { new ColorId("Blue"), Color.white },
+            }));
+        }
+
         private BlockColor NewColor(string name)
         {
             var color = ScriptableObject.CreateInstance<BlockColor>();

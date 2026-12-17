@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BlockEscape.Core;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace BlockEscape.Game.Tests
+{
+    public class BlocksViewTests
+    {
+        private const float Tolerance = 1e-5f;
+        private const float Inset = BlockShape.BodyInset / (float)Position.UnitsPerTile;
+        private static readonly ColorId Red = new ColorId("Red");
+        private static readonly Dictionary<ColorId, Color> Colors = new Dictionary<ColorId, Color> { { Red, Color.red } };
+
+        private GameObject _boardRoot;
+        private GameObject _blocksRoot;
+        private BoardView _board;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _boardRoot = new GameObject("Board");
+            _boardRoot.transform.position = new Vector3(-2f, 1f, 0f);
+            _board = _boardRoot.AddComponent<BoardView>();
+            using (var so = new SerializedObject(_board))
+            {
+                so.FindProperty("_rowHeight").floatValue = 0.5f;
+                so.FindProperty("_height").floatValue = 0.25f;
+                so.FindProperty("_frontShade").floatValue = 0.5f;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            _blocksRoot = new GameObject("Blocks");
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(_blocksRoot);
+            Object.DestroyImmediate(_boardRoot);
+        }
+
+        [Test]
+        public void Build_RaisesTheTopAndShadesAFrontFaceUnderEachOpenBottom()
+        {
+            // L shape: cell (0, 1) sits on (0, 0), so only the bottom row shows a front face.
+            var shape = new BlockShape(new[] { new Cell(0, 0), new Cell(1, 0), new Cell(0, 1) });
+            var puzzle = NewPuzzle(new[] { "...", "..." }, new BlockDefinition(Red, shape, new Cell(1, 0)));
+            var view = _blocksRoot.AddComponent<BlocksView>();
+
+            view.Build(puzzle.Blocks, _board, Colors);
+
+            var block = _blocksRoot.transform.GetChild(0);
+            Assert.That(block.position, Is.EqualTo(_board.ToWorld(new Vector2(1f, 0f))));
+
+            var tops = Faces("top").ToList();
+            var fronts = Faces("front").ToList();
+            Assert.That(tops.Select(top => top.name), Is.EquivalentTo(new[] { "Cell (0, 0) top", "Cell (1, 0) top", "Cell (0, 1) top" }));
+            Assert.That(fronts.Select(front => front.name), Is.EquivalentTo(new[] { "Cell (0, 0) front", "Cell (1, 0) front" }));
+            Assert.That(tops.Select(top => top.color), Is.All.EqualTo(Color.red));
+            Assert.That(fronts.Select(front => front.color), Is.All.EqualTo(new Color(0.5f, 0f, 0f, 1f)));
+            Assert.That(tops.Select(top => top.sortingOrder), Is.All.GreaterThan(fronts[0].sortingOrder));
+
+            // Cell (0, 0): outline sides inset, inner sides flush; the top is lifted by the
+            // height and the front fills the gap down to the body's bottom edge.
+            var top = LocalRect(tops.Single(face => face.name == "Cell (0, 0) top"));
+            var front = LocalRect(fronts.Single(face => face.name == "Cell (0, 0) front"));
+            AssertRect(top, Inset, Inset * 0.5f + 0.25f, 1f, 0.5f + 0.25f);
+            AssertRect(front, Inset, Inset * 0.5f, 1f, Inset * 0.5f + 0.25f);
+            AssertRect(LocalRect(tops.Single(face => face.name == "Cell (1, 0) top")), 1f, Inset * 0.5f + 0.25f, 2f - Inset, 0.5f - Inset * 0.5f + 0.25f);
+        }
+
+        [Test]
+        public void Build_TheNearWallCoversTheFrontOfABottomRowBlock()
+        {
+            // Pieces taller than the near wall's band (0.25 > (0.3 + inset) * 0.5): the block's
+            // front reaches up into the wall's front, which stands nearer, so must cover it.
+            var puzzle = NewPuzzle(new[] { ".." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(1, 0)));
+            _board.Build(puzzle.Board, puzzle.Exits, Colors);
+            var view = _blocksRoot.AddComponent<BlocksView>();
+
+            view.Build(puzzle.Blocks, _board, Colors);
+
+            var blockFront = Faces("front").Single();
+            var wallFronts = _boardRoot.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name == "Wall (1, -1) front").ToList();
+            Assert.That(wallFronts, Is.Not.Empty);
+            Assert.That(wallFronts.Select(front => LocalRect(front).yMax), Is.All.GreaterThan(LocalRect(blockFront).yMin), "the faces overlap");
+            Assert.That(wallFronts.Select(front => front.sortingOrder), Is.All.GreaterThan(blockFront.sortingOrder));
+        }
+
+        [Test]
+        public void Sync_FollowsTheBlockAndHidesItOnceRemoved()
+        {
+            var puzzle = NewPuzzle(new[] { ".", ".", "." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)),
+                new Exit(new Cell(0, 2), Direction.Up, 1, Red));
+            var block = puzzle.Blocks[0];
+            var view = _blocksRoot.AddComponent<BlocksView>();
+            view.Build(puzzle.Blocks, _board, Colors);
+            var blockView = _blocksRoot.transform.GetChild(0);
+
+            puzzle.BeginDrag(block);
+            puzzle.DragTo(new Position(0, 1500));
+            view.Sync();
+
+            Assert.That(block.Position, Is.Not.EqualTo(new Position(0, 0)));
+            Assert.That(blockView.position, Is.EqualTo(_board.ToWorld(new Vector2(block.Position.X, block.Position.Y) / Position.UnitsPerTile)));
+
+            puzzle.DragTo(new Position(0, 5000));
+            view.Sync();
+            Assert.That(block.State, Is.EqualTo(BlockState.Exiting));
+            Assert.That(blockView.gameObject.activeSelf, Is.True, "still shown while it leaves");
+
+            puzzle.CompleteExit(block);
+            view.Sync();
+            Assert.That(blockView.gameObject.activeSelf, Is.False);
+        }
+
+        private static Puzzle NewPuzzle(string[] board, BlockDefinition block, params Exit[] exits)
+        {
+            if (exits.Length == 0)
+                exits = new[] { new Exit(new Cell(0, 0), Direction.Down, 1, Red) };
+            return new Puzzle(new LevelDefinition(GridText.ParseBoard(board), new[] { block }, exits, TimeSpan.FromMinutes(1)));
+        }
+
+        private IEnumerable<SpriteRenderer> Faces(string face) =>
+            _blocksRoot.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.EndsWith(" " + face));
+
+        private static Rect LocalRect(SpriteRenderer sprite)
+        {
+            var center = (Vector2)sprite.transform.localPosition;
+            var size = (Vector2)sprite.transform.localScale;
+            return new Rect(center - size / 2f, size);
+        }
+
+        private static void AssertRect(Rect rect, float xMin, float yMin, float xMax, float yMax)
+        {
+            Assert.That(rect.xMin, Is.EqualTo(xMin).Within(Tolerance), "xMin");
+            Assert.That(rect.yMin, Is.EqualTo(yMin).Within(Tolerance), "yMin");
+            Assert.That(rect.xMax, Is.EqualTo(xMax).Within(Tolerance), "xMax");
+            Assert.That(rect.yMax, Is.EqualTo(yMax).Within(Tolerance), "yMax");
+        }
+    }
+}
