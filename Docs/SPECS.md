@@ -70,6 +70,7 @@ Unverified mechanics are not required.
 - Most blocks are rectangular, but non-rectangular shapes are supported.
 - Blocks interact with other blocks, boundaries, and exits according to gameplay rules.
 - Blocks cannot rotate.
+- A block's body is slightly smaller than the tiles it occupies (about 90% per tile side), leaving a little wiggle room while dragging. It still occupies and snaps to whole tiles.
 
 ### 3.3 Movement
 
@@ -81,6 +82,8 @@ Unverified mechanics are not required.
 - Movement is constrained by collisions and physical obstruction.
 - Blocks cannot overlap other solid objects.
 - Blocks can slide along other objects when dragging direction permits it.
+- Each axis moves toward the drag position on its own, whether or not the drag is moving: a block blocked on one axis slides on the other at full speed (no friction), and turns toward the drag position at the first opening it reaches. It stops only when neither axis can move closer.
+- When a block could move on both axes from where it starts, it takes the axis closer to the drag direction first. Mid-slide, it still turns at the first opening.
 - Movement can occur in any direction.
 - Blocks cannot rotate.
 - When dragging ends, block snaps to its nearest valid grid position.

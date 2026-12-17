@@ -131,9 +131,9 @@ Test gameplay rules, state transitions, and interactions independently of presen
 - [x] Define block model: single-layer, colored, occupying a set of cells (M1 levels use rectangular blocks).
 - [x] Define exit model: an opening along a straight run of board-edge tile sides.
 - [x] Define the board boundary as the edges between playable and non-playable tiles (M1 levels use rectangular boards).
-- [ ] Implement block movement validation.
-- [ ] Implement collision and obstruction handling.
-- [ ] Implement grid snapping.
+- [x] Implement block movement validation.
+- [x] Implement collision and obstruction handling.
+- [x] Implement grid snapping.
 - [ ] Implement exit compatibility and removal.
 - [ ] Implement timer state and advancement.
 - [ ] Implement win/lose evaluation.
@@ -151,6 +151,7 @@ Test gameplay rules, state transitions, and interactions independently of presen
 - [ ] Connect dragging to core movement validation.
 - [ ] Implement collision-aware movement presentation.
 - [ ] Implement grid snapping on release.
+- [ ] Polish drag feel: keep the grab offset, ease the view toward the core position (turns and release snaps slide instead of popping), highlight the picked-up block.
 - [ ] Animate block removal through exits.
 - [ ] Implement timer UI.
 - [ ] Implement first-move timer activation.
