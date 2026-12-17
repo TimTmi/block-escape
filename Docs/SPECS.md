@@ -57,6 +57,7 @@ Unverified mechanics are not required.
 - Blocks may have non-rectangular shapes.
 - Board boundaries constrain block movement.
 - Board configuration is defined through level data.
+- The board's outer outline may be non-rectangular.
 - Board may contain static inner boundaries that occupy tiles.
 - Inner boundaries cannot be interacted with or moved.
 - Inner boundaries obstruct block movement like other solid objects.

@@ -68,7 +68,7 @@ Presentation must not independently implement gameplay rules.
 Use Unity-compatible data assets for level configuration.
 
 Responsibilities:
-- Board dimensions.
+- Board tile layout (which tiles are playable).
 - Initial block positions and shapes.
 - Block colors and layers.
 - Exit positions, orientations, lengths, and colors.
@@ -125,10 +125,10 @@ Test gameplay rules, state transitions, and interactions independently of presen
 
 ### M1 — Core Simulation
 
-- [ ] Define board representation and spatial occupancy.
-- [ ] Define block model: rectangular, single-layer, with color.
-- [ ] Define exit model.
-- [ ] Define the outer board boundary.
+- [ ] Define board representation as a set of playable tiles, with per-tile spatial occupancy.
+- [ ] Define block model: single-layer, colored, occupying a set of cells (M1 levels use rectangular blocks).
+- [ ] Define exit model: an opening along a straight run of board-edge tile sides.
+- [ ] Define the board boundary as the edges between playable and non-playable tiles (M1 levels use rectangular boards).
 - [ ] Implement block movement validation.
 - [ ] Implement collision and obstruction handling.
 - [ ] Implement grid snapping.
@@ -163,8 +163,8 @@ Test gameplay rules, state transitions, and interactions independently of presen
 
 M1 covers only the fundamental mechanics. Each advanced mechanic below is added completely in one step: its level-data fields, core rules, presentation, and tests.
 
-- [ ] Implement non-rectangular block support.
-- [ ] Implement static inner boundaries.
+- [ ] Implement non-rectangular blocks: exit passage for shaped blocks, rendering, and dragging.
+- [ ] Implement static inner boundaries: level data and rendering (core collision already treats them as non-playable tiles).
 - [ ] Implement layered block state and layer removal.
 - [ ] Implement freed-unit progression tracking.
 - [ ] Implement locked blocks and exits.
