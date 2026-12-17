@@ -334,9 +334,10 @@ Maintain:
 
 | File | Purpose |
 |---|---|
-| SPECS.md | Gameplay requirements and verified rules |
-| PLAN.md | Development milestones and implementation progress |
-| AI-LOG.md | AI usage, 5–15 lines |
+| Docs/SPECS.md | Gameplay requirements and verified rules |
+| Docs/PLAN.md | Development milestones and implementation progress |
+| Docs/AI-LOG-FULL.md | Working AI usage log, one row per AI task |
+| Docs/AI-LOG.md | AI usage, 5–15 lines, shrunk from the working log at M5 |
 | README.md | Assignment's four required answers |
 
 Update SPECS.md when gameplay requirements or verified rules change.
