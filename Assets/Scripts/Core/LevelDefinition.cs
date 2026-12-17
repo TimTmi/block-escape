@@ -10,16 +10,20 @@ namespace BlockEscape.Core
     /// </summary>
     public sealed class LevelDefinition
     {
-        public LevelDefinition(Board board, IEnumerable<BlockDefinition> blocks, IEnumerable<Exit> exits)
+        public LevelDefinition(Board board, IEnumerable<BlockDefinition> blocks, IEnumerable<Exit> exits, TimeSpan timeLimit)
         {
             Board = board ?? throw new ArgumentNullException(nameof(board));
             Blocks = (blocks ?? throw new ArgumentNullException(nameof(blocks))).ToList();
             Exits = (exits ?? throw new ArgumentNullException(nameof(exits))).ToList();
+            TimeLimit = timeLimit;
         }
 
         public Board Board { get; }
         public IReadOnlyList<BlockDefinition> Blocks { get; }
         public IReadOnlyList<Exit> Exits { get; }
+
+        /// <summary>The timer's starting value.</summary>
+        public TimeSpan TimeLimit { get; }
 
         /// <summary>Every rule the level breaks, as readable messages. Empty when the level is valid.</summary>
         public IReadOnlyList<string> Validate()
@@ -28,6 +32,9 @@ namespace BlockEscape.Core
 
             if (Board.Tiles.Count == 0)
                 errors.Add("The board has no playable tiles.");
+
+            if (TimeLimit <= TimeSpan.Zero)
+                errors.Add($"The time limit is {TimeLimit}; it must be positive.");
 
             var occupiedBy = new Dictionary<Cell, int>();
             for (int i = 0; i < Blocks.Count; i++)

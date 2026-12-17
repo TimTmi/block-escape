@@ -6,7 +6,8 @@ namespace BlockEscape.Core
 {
     /// <summary>
     /// The live state of one level attempt. Always built from a LevelDefinition, so a
-    /// restart is a new Puzzle from the same definition.
+    /// restart is a new Puzzle from the same definition: blocks, timer and status all
+    /// start over.
     /// </summary>
     public sealed class Puzzle
     {
@@ -25,12 +26,24 @@ namespace BlockEscape.Core
             foreach (var block in _blocks)
                 foreach (var cell in block.CoveredTiles)
                     _occupancy.Add(cell, block);
+            Timer = new LevelTimer(level.TimeLimit);
         }
 
         public LevelDefinition Level { get; }
         public Board Board => Level.Board;
         public IReadOnlyList<Block> Blocks => _blocks;
         public IReadOnlyList<Exit> Exits => Level.Exits;
+        public LevelTimer Timer { get; }
+
+        /// <summary>
+        /// Lost once the timer runs out, won once every block is removed, playing until then.
+        /// The timer stops when no block is left in play, so a level cannot be lost while its
+        /// last blocks play their exit animations.
+        /// </summary>
+        public PuzzleStatus Status =>
+            Timer.HasExpired ? PuzzleStatus.Lost
+            : _blocks.All(block => block.State == BlockState.Removed) ? PuzzleStatus.Won
+            : PuzzleStatus.Playing;
 
         /// <summary>The block being dragged, or null. Only one block moves at a time.</summary>
         public Block DraggedBlock { get; private set; }
@@ -48,13 +61,17 @@ namespace BlockEscape.Core
         /// </summary>
         public bool IsFree(Cell cell) => Board.IsPlayable(cell) && BlockAt(cell) == null;
 
-        /// <summary>Whether the player may pick this block up. Later rules (locks) add their check here.</summary>
-        public bool CanMove(Block block) => Owns(block) && block.State == BlockState.InPlay;
+        /// <summary>Whether the player may pick this block up: only while playing. Later rules (locks) add their check here.</summary>
+        public bool CanMove(Block block) =>
+            Status == PuzzleStatus.Playing && Owns(block) && block.State == BlockState.InPlay;
 
         /// <summary>Whether a block may leave through an exit: their colors match. Later rules (locked exits) add their check here.</summary>
         public bool CanExitThrough(Block block, Exit exit) => block.Color == exit.Color;
 
-        /// <summary>Picks a block up. False, with no change, while another block is dragged or this one cannot move.</summary>
+        /// <summary>
+        /// Picks a block up; the first pick-up starts the timer. False, with no change, while
+        /// another block is dragged or this one cannot move.
+        /// </summary>
         public bool BeginDrag(Block block)
         {
             if (DraggedBlock != null || !CanMove(block))
@@ -63,6 +80,7 @@ namespace BlockEscape.Core
             foreach (var cell in block.CoveredTiles)
                 _occupancy.Remove(cell);
             DraggedBlock = block;
+            Timer.Start();
             return true;
         }
 
@@ -94,15 +112,16 @@ namespace BlockEscape.Core
 
         /// <summary>
         /// Drops the dragged block, snapping it to the nearest tile. Throws when no block is
-        /// dragged, including after DragTo ended the drag because the block entered an exit:
-        /// check DraggedBlock first.
+        /// dragged, including after DragTo ended the drag because the block entered an exit
+        /// or Advance ended it because time ran out: check DraggedBlock first.
         /// </summary>
         public void EndDrag() => Drop(RequireDraggedBlock());
 
         /// <summary>
         /// Removes a block whose exit animation has finished, freeing its tiles. Until then
-        /// an Exiting block still covers them. Throws, with no change, for any block that is
-        /// not Exiting.
+        /// an Exiting block still covers them. Removing the last block wins the level. An
+        /// animation that was already playing may still finish after the level is lost.
+        /// Throws, with no change, for any block that is not Exiting.
         /// </summary>
         public void CompleteExit(Block block)
         {
@@ -112,6 +131,24 @@ namespace BlockEscape.Core
             foreach (var cell in block.CoveredTiles)
                 _occupancy.Remove(cell);
             block.State = BlockState.Removed;
+        }
+
+        /// <summary>
+        /// Moves time forward by elapsed, which presentation passes every frame, gameplay
+        /// animations included. The timer counts it down once started, unless paused or no
+        /// block is left in play. When time runs out the level is lost, and a block being
+        /// dragged is dropped where it is, snapped like a release. Throws for negative time.
+        /// </summary>
+        public void Advance(TimeSpan elapsed)
+        {
+            if (elapsed < TimeSpan.Zero)
+                throw new ArgumentOutOfRangeException(nameof(elapsed), elapsed, "Time cannot go backwards.");
+            if (Status != PuzzleStatus.Playing || _blocks.All(block => block.State != BlockState.InPlay))
+                return;
+
+            Timer.Advance(elapsed);
+            if (Timer.HasExpired && DraggedBlock != null)
+                Drop(DraggedBlock);
         }
 
         private bool Owns(Block block) =>
