@@ -146,7 +146,7 @@ Test gameplay rules, state transitions, and interactions independently of presen
 
 - [x] Create Unity project structure.
 - [x] Create board visualization.
-- [ ] Render blocks, exits, and boundaries.
+- [x] Render blocks, exits, and boundaries.
 - [ ] Implement block selection and dragging.
 - [ ] Connect dragging to core movement validation.
 - [ ] Implement collision-aware movement presentation.
