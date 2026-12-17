@@ -126,17 +126,13 @@ Test gameplay rules, state transitions, and interactions independently of presen
 ### M1 — Core Simulation
 
 - [ ] Define board representation and spatial occupancy.
-- [ ] Define block model, including shape and color.
-- [ ] Define layered block state.
+- [ ] Define block model: rectangular, single-layer, with color.
 - [ ] Define exit model.
-- [ ] Define static boundaries.
+- [ ] Define the outer board boundary.
 - [ ] Implement block movement validation.
 - [ ] Implement collision and obstruction handling.
 - [ ] Implement grid snapping.
 - [ ] Implement exit compatibility and removal.
-- [ ] Implement layer removal.
-- [ ] Implement freed-unit progression tracking.
-- [ ] Implement lock conditions.
 - [ ] Implement timer state and advancement.
 - [ ] Implement win/lose evaluation.
 - [ ] Implement level initialization and state reset.
@@ -165,9 +161,12 @@ Test gameplay rules, state transitions, and interactions independently of presen
 
 #### 3.1 Advanced Board Mechanics
 
+M1 covers only the fundamental mechanics. Each advanced mechanic below is added completely in one step: its level-data fields, core rules, presentation, and tests.
+
 - [ ] Implement non-rectangular block support.
-- [ ] Implement layered block interactions.
 - [ ] Implement static inner boundaries.
+- [ ] Implement layered block state and layer removal.
+- [ ] Implement freed-unit progression tracking.
 - [ ] Implement locked blocks and exits.
 - [ ] Implement shutters and hidden board regions.
 - [ ] Connect locks and shutters to freed-unit progression.
