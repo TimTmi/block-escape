@@ -1,26 +1,39 @@
+using System.Collections.Generic;
 using BlockEscape.Core;
 using UnityEngine;
 
 namespace BlockEscape.Game
 {
     /// <summary>
-    /// Draws the board's playable tiles. Board space: a tile is one world unit wide and
-    /// _rowHeight units tall, which reads as a board tilted away from the camera while the
-    /// view stays flat 2D. Tile (x, y) covers local (x, y * _rowHeight) to
+    /// Draws the static board: playable tiles, a raised wall rim along the boundary, and each
+    /// exit as a raised stretch of that rim in its color. Board space: a tile is one world unit
+    /// wide and _rowHeight units tall, which reads as a board tilted away from the camera while
+    /// the view stays flat 2D. Tile (x, y) covers local (x, y * _rowHeight) to
     /// (x + 1, (y + 1) * _rowHeight); every conversion between board and world goes through
-    /// ToLocal so later views and input share it.
+    /// ToLocal so later views and input share it. Raised pieces (walls, exits, blocks) all go
+    /// through AddRaised, so they share one height and shading.
     /// </summary>
     public sealed class BoardView : MonoBehaviour
     {
-        [Tooltip("A one-unit square, tinted per tile.")]
+        [Tooltip("A one-unit square, tinted per tile and face.")]
         [SerializeField] private Sprite _tileSprite;
         [SerializeField] private Color _tileColor = new Color(0.23f, 0.26f, 0.34f);
         [SerializeField] private Color _alternateTileColor = new Color(0.20f, 0.23f, 0.31f);
+        [SerializeField] private Color _wallColor = new Color(0.45f, 0.49f, 0.58f);
 
         [Tooltip("Height of a tile row relative to its width: 1 is straight top-down, lower tilts the board away.")]
         [SerializeField, Range(0.5f, 1f)] private float _rowHeight = 0.8f;
 
-        /// <summary>The area the tiles cover, in local space. Set by Build.</summary>
+        [Tooltip("How far walls, exits and blocks are raised, in tile widths. Keep it low: a tall piece hides the row behind it.")]
+        [SerializeField, Range(0f, 0.45f)] private float _height = 0.2f;
+
+        [Tooltip("How much darker a raised piece's front face is than its top: 0 is the same color, 1 is black.")]
+        [SerializeField, Range(0f, 1f)] private float _frontShade = 0.35f;
+
+        [Tooltip("How far walls and exits reach out from the board edge, in tiles.")]
+        [SerializeField, Range(0.1f, 0.45f)] private float _wallThickness = 0.3f;
+
+        /// <summary>The area the tiles cover, in local space; walls lie outside it. Set by Build.</summary>
         public Bounds LocalBounds { get; private set; }
 
         /// <summary>LocalBounds in world space; the board is never rotated or scaled.</summary>
@@ -29,24 +42,48 @@ namespace BlockEscape.Game
         /// <summary>A board point, in tiles (tile (x, y) spans x..x+1, y..y+1), in local space.</summary>
         public Vector3 ToLocal(Vector2 tiles) => new Vector3(tiles.x, tiles.y * _rowHeight, 0f);
 
-        /// <summary>Creates one tile sprite per playable tile. Call once per board.</summary>
-        public void Build(Board board)
+        /// <summary>A board point, in tiles, in world space.</summary>
+        public Vector3 ToWorld(Vector2 tiles) => transform.TransformPoint(ToLocal(tiles));
+
+        /// <summary>Creates the tiles, walls and exits. Call once per board.</summary>
+        public void Build(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
+        {
+            BuildTiles(board);
+            BuildWalls(board, exits, colors);
+        }
+
+        /// <summary>
+        /// Draws a piece standing on the board rectangle min..max (in tiles, relative to
+        /// parent): its top face raised by the height and, when front is set, its darker front
+        /// face filling the gap down to the rectangle's bottom edge. Leave front unset where
+        /// the piece stands right behind more of itself, which hides that face.
+        /// </summary>
+        public void AddRaised(Transform parent, string name, Vector2 min, Vector2 max, bool front, Color color, DrawOrder frontOrder, DrawOrder topOrder)
+        {
+            var lift = new Vector3(0f, _height, 0f);
+            var low = ToLocal(min);
+            var high = ToLocal(max);
+            SpriteQuad.Create(parent, $"{name} top", _tileSprite, low + lift, high + lift, color, topOrder);
+            if (!front)
+                return;
+            var shade = Color.Lerp(color, Color.black, _frontShade);
+            shade.a = color.a;
+            SpriteQuad.Create(parent, $"{name} front", _tileSprite, low, new Vector3(high.x, low.y) + lift, shade, frontOrder);
+        }
+
+        private void BuildTiles(Board board)
         {
             bool first = true;
             var bounds = new Bounds();
-            var tileSize = ToLocal(Vector2.one);
             foreach (var cell in board.Tiles)
             {
-                var tile = new GameObject($"Tile {cell}");
-                tile.transform.SetParent(transform, false);
-                tile.transform.localPosition = ToLocal(new Vector2(cell.X + 0.5f, cell.Y + 0.5f));
-                tile.transform.localScale = new Vector3(tileSize.x, tileSize.y, 1f);
+                var min = new Vector2(cell.X, cell.Y);
+                var max = min + Vector2.one;
+                var color = ((cell.X + cell.Y) & 1) == 0 ? _tileColor : _alternateTileColor;
+                SpriteQuad.Create(transform, $"Tile {cell}", _tileSprite, ToLocal(min), ToLocal(max), color, DrawOrder.Board);
 
-                var sprite = tile.AddComponent<SpriteRenderer>();
-                sprite.sprite = _tileSprite;
-                sprite.color = ((cell.X + cell.Y) & 1) == 0 ? _tileColor : _alternateTileColor;
-
-                var cellBounds = new Bounds(tile.transform.localPosition, tileSize);
+                var cellBounds = new Bounds();
+                cellBounds.SetMinMax(ToLocal(min), ToLocal(max));
                 if (first)
                     bounds = cellBounds;
                 else
@@ -54,6 +91,60 @@ namespace BlockEscape.Game
                 first = false;
             }
             LocalBounds = bounds;
+        }
+
+        /// <summary>
+        /// Every non-playable tile next to the board (diagonals included) is split 3 x 3: bands
+        /// _wallThickness wide along its sides and the middle. The parts facing a playable tile
+        /// are wall, so any outline gets a closed rim; an exit recolors the parts across its
+        /// opening. A part shows its front face only when no part lies right below it.
+        /// </summary>
+        private void BuildWalls(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
+        {
+            var parts = new Dictionary<(Cell Cell, int I, int J), (string Name, Color Color)>();
+            foreach (var tile in board.Tiles)
+                foreach (var offset in Neighborhood())
+                {
+                    var cell = tile + offset;
+                    if (!board.IsPlayable(cell))
+                        AddFacing(parts, cell, tile, ($"Wall {cell}", _wallColor));
+                }
+            foreach (var exit in exits)
+                foreach (var tile in exit.Cells)
+                    AddFacing(parts, tile.Neighbor(exit.Side), tile, ($"Exit {exit.Side} {exit.Start}", colors[exit.Color]));
+
+            foreach (var pair in parts)
+            {
+                var (cell, i, j) = pair.Key;
+                var below = j > 0 ? (cell, i, j - 1) : (cell.Neighbor(Direction.Down), i, 2);
+                var min = new Vector2(cell.X + PartEdge(i), cell.Y + PartEdge(j));
+                var max = new Vector2(cell.X + PartEdge(i + 1), cell.Y + PartEdge(j + 1));
+                AddRaised(transform, pair.Value.Name, min, max, !parts.ContainsKey(below), pair.Value.Color, DrawOrder.WallFront, DrawOrder.WallTop);
+            }
+        }
+
+        /// <summary>Sets the parts of cell that face the neighboring tile: one band per axis it is offset on.</summary>
+        private static void AddFacing(Dictionary<(Cell, int, int), (string, Color)> parts, Cell cell, Cell tile, (string, Color) part)
+        {
+            foreach (int i in Band(tile.X - cell.X))
+                foreach (int j in Band(tile.Y - cell.Y))
+                    parts[(cell, i, j)] = part;
+        }
+
+        /// <summary>The part indexes facing a neighbor in direction d along one axis: 0 low band, 1 middle, 2 high band.</summary>
+        private static IEnumerable<int> Band(int d) =>
+            d < 0 ? new[] { 0 } : d > 0 ? new[] { 2 } : new[] { 0, 1, 2 };
+
+        /// <summary>Offset of part edge k (0..3) inside its tile.</summary>
+        private float PartEdge(int k) =>
+            k == 0 ? 0f : k == 1 ? _wallThickness : k == 2 ? 1f - _wallThickness : 1f;
+
+        private static IEnumerable<Cell> Neighborhood()
+        {
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                    if (dx != 0 || dy != 0)
+                        yield return new Cell(dx, dy);
         }
     }
 }

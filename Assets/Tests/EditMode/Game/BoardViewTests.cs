@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using BlockEscape.Core;
 using NUnit.Framework;
@@ -8,6 +9,11 @@ namespace BlockEscape.Game.Tests
 {
     public class BoardViewTests
     {
+        private const float Tolerance = 1e-5f;
+        private static readonly ColorId Red = new ColorId("Red");
+        private static readonly ColorId Blue = new ColorId("Blue");
+        private static readonly Dictionary<ColorId, Color> Colors = new Dictionary<ColorId, Color> { { Red, Color.red }, { Blue, Color.blue } };
+
         private GameObject _root;
 
         [SetUp]
@@ -23,9 +29,9 @@ namespace BlockEscape.Game.Tests
             var board = GridText.ParseBoard(new[] { ".#", ".." });
             var view = NewView(rowHeight: 0.5f);
 
-            view.Build(board);
+            view.Build(board, new Exit[0], Colors);
 
-            var tiles = _root.GetComponentsInChildren<SpriteRenderer>().Select(sprite => sprite.transform).ToList();
+            var tiles = Quads("Tile").Select(sprite => sprite.transform).ToList();
             Assert.That(tiles.Select(tile => (Vector2)tile.localPosition), Is.EquivalentTo(new[]
             {
                 new Vector2(0.5f, 0.75f), new Vector2(0.5f, 0.25f), new Vector2(1.5f, 0.25f),
@@ -40,19 +46,134 @@ namespace BlockEscape.Game.Tests
             _root.transform.position = new Vector3(-1.5f, -0.5f, 0f);
             var view = NewView(rowHeight: 0.5f);
 
-            view.Build(board);
+            view.Build(board, new Exit[0], Colors);
 
             Assert.That(view.LocalBounds.min, Is.EqualTo(Vector3.zero));
             Assert.That(view.LocalBounds.max, Is.EqualTo(new Vector3(3f, 1f, 0f)));
             Assert.That(view.WorldBounds.center, Is.EqualTo(Vector3.zero));
         }
 
-        private BoardView NewView(float rowHeight)
+        [Test]
+        public void ToWorld_OffsetsToLocalByTheBoardPosition()
+        {
+            _root.transform.position = new Vector3(-1f, 2f, 0f);
+            var view = NewView(rowHeight: 0.5f);
+
+            Assert.That(view.ToWorld(new Vector2(3f, 2f)), Is.EqualTo(new Vector3(2f, 3f, 0f)));
+        }
+
+        [Test]
+        public void Build_WallsRimTheOutlineWithoutCoveringATile()
+        {
+            // L shape: the inner corner (1, 1) gets wall along both its sides and its corner.
+            var board = GridText.ParseBoard(new[] { ".#", ".." });
+            var view = NewView(rowHeight: 1f, wallThickness: 0.25f, height: 0f);
+
+            view.Build(board, new Exit[0], Colors);
+
+            var walls = Faces("Wall", "top").Select(LocalRect).ToList();
+            Assert.That(walls, Is.Not.Empty);
+            foreach (var tile in board.Tiles)
+                Assert.That(walls.Where(wall => wall.Overlaps(new Rect(tile.X, tile.Y, 1f, 1f))), Is.Empty, $"tile {tile}");
+
+            // Points just outside the outline are walled, all around and into the inner corner.
+            var outside = new[]
+            {
+                new Vector2(-0.1f, -0.1f), new Vector2(1f, -0.1f), new Vector2(2.1f, -0.1f), new Vector2(2.1f, 0.5f),
+                new Vector2(1.9f, 1.1f), new Vector2(1.1f, 1.1f), new Vector2(1.1f, 1.9f), new Vector2(1.1f, 2.1f),
+                new Vector2(0.5f, 2.1f), new Vector2(-0.1f, 2.1f), new Vector2(-0.1f, 1f),
+            };
+            foreach (var point in outside)
+                Assert.That(walls.Any(wall => wall.Contains(point)), Is.True, $"point {point}");
+            Assert.That(walls.Any(wall => wall.Contains(new Vector2(-0.3f, 1f))), Is.False, "thicker than set");
+        }
+
+        [Test]
+        public void Build_RaisesWalls_FrontFacesOnlyWhereNoWallIsBelow()
+        {
+            var board = GridText.ParseBoard(new[] { ".." });
+            var view = NewView(rowHeight: 1f, wallThickness: 0.25f, height: 0.2f);
+
+            view.Build(board, new Exit[0], Colors);
+
+            var tops = Faces("Wall", "top").Select(LocalRect).ToList();
+            Assert.That(tops.Min(top => top.yMin), Is.EqualTo(-0.25f + 0.2f).Within(Tolerance), "lifted by the height");
+            Assert.That(tops.Max(top => top.yMax), Is.EqualTo(1.25f + 0.2f).Within(Tolerance));
+
+            // Fronts: the far wall's inner face over the board's top edge, and the near wall's
+            // outer face, corners included. None where the side walls stand on more wall.
+            var fronts = Faces("Wall", "front").Select(LocalRect).ToList();
+            var far = fronts.Where(front => Mathf.Approximately(front.yMin, 1f)).ToList();
+            var near = fronts.Where(front => Mathf.Approximately(front.yMin, -0.25f)).ToList();
+            Assert.That(far.Count + near.Count, Is.EqualTo(fronts.Count), "no other fronts");
+            Assert.That(fronts.Select(front => front.height), Is.All.EqualTo(0.2f).Within(Tolerance));
+            Assert.That((far.Min(f => f.xMin), far.Max(f => f.xMax), far.Sum(f => f.width)), Is.EqualTo((0f, 2f, 2f)));
+            Assert.That((near.Min(f => f.xMin), near.Max(f => f.xMax), near.Sum(f => f.width)), Is.EqualTo((-0.25f, 2.25f, 2.5f)));
+            Assert.That(Faces("Wall", "front").Select(front => front.color), Is.All.EqualTo(Color.Lerp(Faces("Wall", "top").First().color, Color.black, 0.35f)));
+        }
+
+        [Test]
+        public void Build_ExitsReplaceTheWallAcrossTheirOpeningInTheirColor()
+        {
+            var board = GridText.ParseBoard(new[] { "..", ".." });
+            var exits = new[]
+            {
+                new Exit(new Cell(0, 1), Direction.Up, 2, Red),
+                new Exit(new Cell(1, 0), Direction.Right, 1, Blue),
+            };
+            var view = NewView(rowHeight: 0.5f, wallThickness: 0.25f, height: 0.1f);
+
+            view.Build(board, exits, Colors);
+
+            var up = Faces("Exit Up", "top").ToList();
+            var right = Faces("Exit Right", "top").ToList();
+            AssertRect(Union(up.Select(LocalRect)), 0f, 1.1f, 2f, 1.225f);
+            AssertRect(Union(right.Select(LocalRect)), 2f, 0.1f, 2.25f, 0.6f);
+            Assert.That(up.Select(top => top.color), Is.All.EqualTo(Color.red));
+            Assert.That(right.Select(top => top.color), Is.All.EqualTo(Color.blue));
+            Assert.That(Faces("Exit Up", "front"), Is.Not.Empty, "faces the board");
+            Assert.That(Faces("Exit Right", "front"), Is.Empty, "stands on the wall below it");
+
+            var exitArea = new[] { Rect.MinMaxRect(0.01f, 1.11f, 1.99f, 1.215f), Rect.MinMaxRect(2.01f, 0.11f, 2.24f, 0.59f) };
+            var walls = Faces("Wall", "top").Select(LocalRect);
+            Assert.That(walls.Where(wall => exitArea.Any(area => area.Overlaps(wall))), Is.Empty, "no wall under an exit");
+        }
+
+        private IEnumerable<SpriteRenderer> Faces(string piece, string face) =>
+            _root.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.StartsWith(piece) && sprite.name.EndsWith(" " + face));
+
+        private static Rect Union(IEnumerable<Rect> rects)
+        {
+            var all = rects.ToList();
+            return Rect.MinMaxRect(all.Min(r => r.xMin), all.Min(r => r.yMin), all.Max(r => r.xMax), all.Max(r => r.yMax));
+        }
+
+        private static void AssertRect(Rect rect, float xMin, float yMin, float xMax, float yMax)
+        {
+            Assert.That(rect.xMin, Is.EqualTo(xMin).Within(Tolerance), "xMin");
+            Assert.That(rect.yMin, Is.EqualTo(yMin).Within(Tolerance), "yMin");
+            Assert.That(rect.xMax, Is.EqualTo(xMax).Within(Tolerance), "xMax");
+            Assert.That(rect.yMax, Is.EqualTo(yMax).Within(Tolerance), "yMax");
+        }
+
+        private IEnumerable<SpriteRenderer> Quads(string kind) =>
+            _root.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.StartsWith(kind));
+
+        private static Rect LocalRect(SpriteRenderer sprite)
+        {
+            var center = (Vector2)sprite.transform.localPosition;
+            var size = (Vector2)sprite.transform.localScale;
+            return new Rect(center - size / 2f, size);
+        }
+
+        private BoardView NewView(float rowHeight, float wallThickness = 0.3f, float height = 0.2f)
         {
             var view = _root.AddComponent<BoardView>();
             using (var so = new SerializedObject(view))
             {
                 so.FindProperty("_rowHeight").floatValue = rowHeight;
+                so.FindProperty("_wallThickness").floatValue = wallThickness;
+                so.FindProperty("_height").floatValue = height;
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
             return view;

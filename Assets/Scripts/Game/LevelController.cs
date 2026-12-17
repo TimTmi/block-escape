@@ -11,6 +11,7 @@ namespace BlockEscape.Game
     {
         [SerializeField] private LevelAsset _level;
         [SerializeField] private BoardView _boardView;
+        [SerializeField] private BlocksView _blocksView;
         [SerializeField] private Camera _camera;
 
         [Tooltip("Free space kept around the board, in tiles.")]
@@ -21,7 +22,9 @@ namespace BlockEscape.Game
         private void Start()
         {
             Puzzle = new Puzzle(_level.ToDefinition());
-            _boardView.Build(Puzzle.Board);
+            var colors = _level.DisplayColors();
+            _boardView.Build(Puzzle.Board, Puzzle.Exits, colors);
+            _blocksView.Build(Puzzle.Blocks, _boardView, colors);
             FitCamera();
         }
 

@@ -81,6 +81,26 @@ namespace BlockEscape.Game
             return new LevelDefinition(board, blocks, exits, TimeSpan.FromSeconds(_timeLimitSeconds));
         }
 
+        /// <summary>
+        /// The display color of every color the level uses, keyed by the id the core sees.
+        /// Entries with no color are skipped; core validation reports them.
+        /// </summary>
+        public IReadOnlyDictionary<ColorId, Color> DisplayColors()
+        {
+            var colors = new Dictionary<ColorId, Color>();
+            foreach (var entry in _blocks)
+                Add(entry._color);
+            foreach (var entry in _exits)
+                Add(entry._color);
+            return colors;
+
+            void Add(BlockColor color)
+            {
+                if (color != null)
+                    colors[color.Id] = color.Display;
+            }
+        }
+
         private static T Read<T>(string what, List<string> errors, Func<T> read) where T : class
         {
             try
