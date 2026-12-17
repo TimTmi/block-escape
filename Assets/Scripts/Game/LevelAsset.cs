@@ -1,0 +1,110 @@
+namespace BlockEscape.Game
+{
+    /// <summary>
+    /// A level as edited in the Inspector. Grids are text rows read by GridText: the first
+    /// row is the top, and tile (0, 0) is the first column of the last row. ToDefinition
+    /// converts the asset to the core LevelDefinition; the core validates the rules.
+    /// </summary>
+    [CreateAssetMenu(menuName = "Block Escape/Level", fileName = "Level")]
+    public sealed class LevelAsset : ScriptableObject
+    {
+        [Serializable]
+        private sealed class BlockEntry
+        {
+            [SerializeField] internal BlockColor _color;
+
+            [Tooltip("'#' marks the block's cells, '.' or ' ' an empty spot.")]
+            [SerializeField, TextArea(1, 8)] internal string _shape = "#";
+
+            [Tooltip("Tile of the bottom-left corner of the shape's bounding box.")]
+            [SerializeField] internal Vector2Int _origin;
+        }
+
+        [Serializable]
+        private sealed class ExitEntry
+        {
+            [SerializeField] internal BlockColor _color;
+
+            [Tooltip("The opening's first tile: its leftmost for Up/Down exits, its lowest for Left/Right exits.")]
+            [SerializeField] internal Vector2Int _start;
+
+            [Tooltip("The board edge the opening is on; blocks leave in this direction.")]
+            [SerializeField] internal Direction _side;
+
+            [SerializeField, Min(1)] internal int _length = 1;
+        }
+
+        [Tooltip("'.' is a playable tile, '#' or ' ' is not. The first row is the top.")]
+        [SerializeField, TextArea(3, 16)] private readonly string _board = "";
+
+        [SerializeField] private readonly BlockEntry[] _blocks = [];
+        [SerializeField] private readonly ExitEntry[] _exits = [];
+        [SerializeField, Min(1)] private readonly int _timeLimitSeconds = 90;
+
+        /// <summary>
+        /// The level as core data. A missing color converts to an empty id, which the core
+        /// validation reports. Throws InvalidLevelException when a grid or exit cannot be read
+        /// at all, naming each broken entry.
+        /// </summary>
+        public LevelDefinition ToDefinition()
+        {
+            var errors = new List<string>();
+
+            var board = Read("Board", errors, () => GridText.ParseBoard(Rows(_board)));
+
+            var blocks = new List<BlockDefinition>();
+            for (int i = 0; i < _blocks.Length; i++)
+            {
+                var entry = _blocks[i];
+                var shape = Read($"Block {i} shape", errors, () => GridText.ParseShape(Rows(entry._shape)));
+                if (shape != null)
+                    blocks.Add(new BlockDefinition(IdOf(entry._color), shape, ToCell(entry._origin)));
+            }
+
+            var exits = new List<Exit>();
+            for (int i = 0; i < _exits.Length; i++)
+            {
+                var entry = _exits[i];
+                var exit = Read($"Exit {i}", errors, () => new Exit(ToCell(entry._start), entry._side, entry._length, IdOf(entry._color)));
+                if (exit != null)
+                    exits.Add(exit);
+            }
+
+            if (errors.Count > 0)
+                throw new InvalidLevelException(errors);
+
+            return new LevelDefinition(board, blocks, exits, TimeSpan.FromSeconds(_timeLimitSeconds));
+        }
+
+        private static T Read<T>(string what, List<string> errors, Func<T> read) where T : class
+        {
+            try
+            {
+                return read();
+            }
+            catch (Exception e) when (e is FormatException || e is ArgumentException)
+            {
+                errors.Add($"{what}: {e.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Splits a text area into grid rows. Trailing blank lines are dropped: an editor
+        /// often leaves one, and it would shift every board row up a tile.
+        /// </summary>
+        private static List<string> Rows(string text)
+        {
+            var rows = new List<string>((text ?? "").Split('\n'));
+            for (int i = 0; i < rows.Count; i++)
+                rows[i] = rows[i].TrimEnd('\r');
+            while (rows.Count > 0 && string.IsNullOrWhiteSpace(rows[^1]))
+                rows.RemoveAt(rows.Count - 1);
+            return rows;
+        }
+
+        private static ColorId IdOf(BlockColor color) => color != null ? color.Id : default;
+
+        private static Cell ToCell(Vector2Int v) => new Cell(v.x, v.y);
+    }
+}
