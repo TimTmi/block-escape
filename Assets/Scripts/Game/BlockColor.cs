@@ -1,3 +1,6 @@
+using BlockEscape.Core;
+using UnityEngine;
+
 namespace BlockEscape.Game
 {
     /// <summary>

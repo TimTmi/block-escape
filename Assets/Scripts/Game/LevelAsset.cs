@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using BlockEscape.Core;
+using UnityEngine;
+
 namespace BlockEscape.Game
 {
     /// <summary>
@@ -35,11 +40,11 @@ namespace BlockEscape.Game
         }
 
         [Tooltip("'.' is a playable tile, '#' or ' ' is not. The first row is the top.")]
-        [SerializeField, TextArea(3, 16)] private readonly string _board = "";
+        [SerializeField, TextArea(3, 16)] private string _board = "";
 
-        [SerializeField] private readonly BlockEntry[] _blocks = [];
-        [SerializeField] private readonly ExitEntry[] _exits = [];
-        [SerializeField, Min(1)] private readonly int _timeLimitSeconds = 90;
+        [SerializeField] private BlockEntry[] _blocks = new BlockEntry[0];
+        [SerializeField] private ExitEntry[] _exits = new ExitEntry[0];
+        [SerializeField, Min(1)] private int _timeLimitSeconds = 90;
 
         /// <summary>
         /// The level as core data. A missing color converts to an empty id, which the core

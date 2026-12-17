@@ -1,3 +1,10 @@
+using System;
+using System.Collections.Generic;
+using BlockEscape.Core;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
 namespace BlockEscape.Game.Tests
 {
     public class LevelAssetTests
