@@ -146,6 +146,7 @@ Rules:
 
 - Shutters cover areas containing hidden blocks.
 - Covered regions cannot be interacted with.
+- Covered regions obstruct block movement like other solid objects until the shutter opens.
 - Hidden blocks cannot be interacted with while their region remains covered.
 - Shutters open after a specified number of freed units.
 - Opening a shutter permanently reveals its covered region for the remainder of the level.
