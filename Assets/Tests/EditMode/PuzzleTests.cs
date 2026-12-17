@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 
 namespace BlockEscape.Core.Tests
@@ -23,7 +24,8 @@ namespace BlockEscape.Core.Tests
             {
                 new Exit(new Cell(0, 2), Direction.Up, 3, Red),
                 new Exit(new Cell(2, 0), Direction.Right, 3, Blue),
-            });
+            },
+            TimeSpan.FromMinutes(1));
 
         [Test]
         public void Blocks_StartTileAlignedAtTheirOrigin()
@@ -75,7 +77,8 @@ namespace BlockEscape.Core.Tests
                 {
                     new Exit(new Cell(0, 0), Direction.Left, 1, Red),
                     new Exit(new Cell(1, 0), Direction.Right, 1, Blue),
-                });
+                },
+                TimeSpan.FromMinutes(1));
 
             var exception = Assert.Throws<InvalidLevelException>(() => new Puzzle(level));
             Assert.That(exception.Errors.Count, Is.EqualTo(2));

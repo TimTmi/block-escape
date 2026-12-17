@@ -29,7 +29,7 @@ namespace BlockEscape.Core.Tests
             Block(color, BlockShape.Rectangle(1, 1), x, y);
 
         private static Puzzle Build(string[] board, BlockDefinition[] blocks, params Exit[] exits) =>
-            new Puzzle(new LevelDefinition(GridText.ParseBoard(board), blocks, exits));
+            new Puzzle(new LevelDefinition(GridText.ParseBoard(board), blocks, exits, TimeSpan.FromMinutes(1)));
 
         /// <summary>A red exit at the top middle of the 3x3 board and a blue one at the bottom middle.</summary>
         private static Puzzle TopRedExit(params BlockDefinition[] blocks) => Build(Board3x3, blocks,
@@ -207,7 +207,7 @@ namespace BlockEscape.Core.Tests
         public void CompleteExit_OnABlockThatIsNotExiting_ThrowsAndChangesNothing()
         {
             var level = new LevelDefinition(GridText.ParseBoard(Board3x3), new[] { Square(Red, 1, 1) },
-                new[] { new Exit(new Cell(1, 2), Direction.Up, 1, Red) });
+                new[] { new Exit(new Cell(1, 2), Direction.Up, 1, Red) }, TimeSpan.FromMinutes(1));
             var puzzle = new Puzzle(level);
             var red = puzzle.Blocks[0];
 

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 
@@ -16,8 +17,10 @@ namespace BlockEscape.Core.Tests
             "....",
         });
 
+        private static readonly TimeSpan TimeLimit = TimeSpan.FromMinutes(1);
+
         private static LevelDefinition Level(BlockDefinition[] blocks, Exit[] exits = null) =>
-            new LevelDefinition(Board, blocks, exits ?? new Exit[0]);
+            new LevelDefinition(Board, blocks, exits ?? new Exit[0], TimeLimit);
 
         [Test]
         public void ValidLevel_HasNoErrors()
@@ -51,7 +54,7 @@ namespace BlockEscape.Core.Tests
             var board = GridText.ParseBoard(new[] { ".#." });
             var level = new LevelDefinition(board,
                 new[] { new BlockDefinition(Red, BlockShape.Rectangle(3, 1), new Cell(0, 0)) },
-                new Exit[0]);
+                new Exit[0], TimeLimit);
 
             Assert.That(level.Validate(), Has.Exactly(1).Contains("(1, 0)"));
         }
@@ -91,7 +94,7 @@ namespace BlockEscape.Core.Tests
             // The model treats inner walls as boundary edges too; whether levels use this is a design choice.
             var board = GridText.ParseBoard(new[] { ".#." });
             var level = new LevelDefinition(board, new BlockDefinition[0],
-                new[] { new Exit(new Cell(0, 0), Direction.Right, 1, Red) });
+                new[] { new Exit(new Cell(0, 0), Direction.Right, 1, Red) }, TimeLimit);
 
             Assert.That(level.Validate(), Is.Empty);
         }
@@ -140,10 +143,19 @@ namespace BlockEscape.Core.Tests
             Assert.That(level.Validate(), Is.EquivalentTo(new[] { "Block 0 has no color.", "Exit 0 has no color." }));
         }
 
+        [TestCase(0)]
+        [TestCase(-1)]
+        public void NonPositiveTimeLimit_IsRejected(int seconds)
+        {
+            var level = new LevelDefinition(Board, new BlockDefinition[0], new Exit[0], TimeSpan.FromSeconds(seconds));
+
+            Assert.That(level.Validate().Single(), Does.Contain("time limit"));
+        }
+
         [Test]
         public void EmptyBoard_IsRejected()
         {
-            var level = new LevelDefinition(new Board(new Cell[0]), new BlockDefinition[0], new Exit[0]);
+            var level = new LevelDefinition(new Board(new Cell[0]), new BlockDefinition[0], new Exit[0], TimeLimit);
 
             Assert.That(level.Validate().Single(), Does.Contain("no playable tiles"));
         }

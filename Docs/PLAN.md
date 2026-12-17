@@ -135,10 +135,10 @@ Test gameplay rules, state transitions, and interactions independently of presen
 - [x] Implement collision and obstruction handling.
 - [x] Implement grid snapping.
 - [x] Implement exit compatibility and removal.
-- [ ] Implement timer state and advancement.
-- [ ] Implement win/lose evaluation.
-- [ ] Implement level initialization and state reset.
-- [ ] Write automated tests.
+- [x] Implement timer state and advancement.
+- [x] Implement win/lose evaluation.
+- [x] Implement level initialization and state reset.
+- [x] Write automated tests.
 
 **Deliverable:** Testable C# gameplay simulation supporting fundamental puzzle mechanics.
 

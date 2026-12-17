@@ -35,7 +35,7 @@ namespace BlockEscape.Core.Tests
         {
             var exits = blocks.Select(b => b.Color).Distinct()
                 .Select((color, i) => new Exit(new Cell(i, 0), Direction.Down, 1, color));
-            return new LevelDefinition(GridText.ParseBoard(board), blocks, exits);
+            return new LevelDefinition(GridText.ParseBoard(board), blocks, exits, TimeSpan.FromMinutes(1));
         }
 
         private static Puzzle Build(string[] board, params BlockDefinition[] blocks) => new Puzzle(Level(board, blocks));
