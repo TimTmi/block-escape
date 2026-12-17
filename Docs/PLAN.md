@@ -144,7 +144,7 @@ Test gameplay rules, state transitions, and interactions independently of presen
 
 ### M2 — Minimal Playable Prototype
 
-- [ ] Create Unity project structure.
+- [x] Create Unity project structure.
 - [ ] Create board visualization.
 - [ ] Render blocks, exits, and boundaries.
 - [ ] Implement block selection and dragging.
