@@ -17,6 +17,10 @@ namespace BlockEscape.Core
         public ColorId Color { get; }
         public BlockShape Shape { get; }
         public Position Position { get; internal set; }
+        public BlockState State { get; internal set; }
+
+        /// <summary>The exit the block is leaving or left through; null while in play.</summary>
+        public Exit Exit { get; internal set; }
 
         /// <summary>The tiles the block overlaps at its current position.</summary>
         public IEnumerable<Cell> CoveredTiles => Shape.TilesUnder(Position);

@@ -14,16 +14,17 @@ namespace BlockEscape.Core
             Y = y;
         }
 
-        public Cell Neighbor(Direction direction)
+        /// <summary>The tile distance tiles away in direction; the adjacent tile by default.</summary>
+        public Cell Neighbor(Direction direction, int distance = 1)
         {
-            switch (direction)
+            return direction switch
             {
-                case Direction.Up: return new Cell(X, Y + 1);
-                case Direction.Down: return new Cell(X, Y - 1);
-                case Direction.Left: return new Cell(X - 1, Y);
-                case Direction.Right: return new Cell(X + 1, Y);
-                default: throw new ArgumentOutOfRangeException(nameof(direction), direction, null);
-            }
+                Direction.Up => new Cell(X, Y + distance),
+                Direction.Down => new Cell(X, Y - distance),
+                Direction.Left => new Cell(X - distance, Y),
+                Direction.Right => new Cell(X + distance, Y),
+                _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, null),
+            };
         }
 
         public static Cell operator +(Cell a, Cell b) => new Cell(a.X + b.X, a.Y + b.Y);
