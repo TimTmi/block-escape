@@ -190,6 +190,11 @@ Observed duration ranges:
 
 Exact duration must be configurable through level data.
 
+Timer rules (implementation reading of the rules above):
+
+- Verified against the reference: the first move is picking up a block. The timer starts then, even if the block does not move. A pick-up that is refused (no block, or a block that cannot move) does not start it.
+- Design choice, not observed in the reference: once no block is left in play (every block is exiting or removed), the timer stops. The level is won when the last exit animation finishes, so it cannot be lost during that animation.
+
 ### 3.9 Consumables
 
 **Three consumable types are required.**
@@ -272,6 +277,11 @@ Player loses when the timer expires.
 - Restart allows the player to attempt the level again.
 
 No additional lose conditions are required.
+
+Terminal state rules (implementation reading of the rules above):
+
+- A block being dragged when time runs out is dropped where it is, snapped to the nearest tile like a release, and the drag ends.
+- In a terminal state no block can be picked up and the timer no longer changes. An exit animation already playing when the level is lost may still finish; the block is removed, and the level stays lost.
 
 ### 3.14 Replay and Restart
 
