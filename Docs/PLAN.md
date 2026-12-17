@@ -12,7 +12,7 @@ Separate core gameplay simulation from Unity-specific systems.
 
 Implement one complete playable level before expanding to five levels.
 
-Use verified reference behavior and SPEC.md as the source of truth.
+Use verified reference behavior and SPECS.md as the source of truth.
 
 Implement mechanics incrementally, validating each system before introducing dependent systems.
 
@@ -93,7 +93,7 @@ Responsibilities:
 - Persistent booster inventory.
 - Booster selection before entering a level.
 
-Inventory must persist across level transitions and retries according to SPEC.md.
+Inventory must persist across level transitions and retries according to SPECS.md.
 
 ### 2.5 Testing
 
@@ -119,7 +119,7 @@ Test gameplay rules, state transitions, and interactions independently of presen
 - [x] Verify timer activation and pausing.
 - [x] Verify consumable and booster behavior.
 - [x] Verify win/lose conditions.
-- [x] Update SPEC.md.
+- [x] Update SPECS.md.
 
 **Deliverable:** Gameplay specification based on observed behavior.
 
@@ -202,7 +202,7 @@ Test gameplay rules, state transitions, and interactions independently of presen
 - [ ] Validate restart and inventory persistence.
 - [ ] Test interactions between all gameplay systems.
 
-**Deliverable:** Complete gameplay feature set defined in SPEC.md.
+**Deliverable:** Complete gameplay feature set defined in SPECS.md.
 
 ### M4 — Five-Level Content
 
@@ -331,12 +331,12 @@ Maintain:
 
 | File | Purpose |
 |---|---|
-| SPEC.md | Gameplay requirements and verified rules |
+| SPECS.md | Gameplay requirements and verified rules |
 | PLAN.md | Development milestones and implementation progress |
 | AI-LOG.md | AI usage, 5–15 lines |
 | README.md | Assignment's four required answers |
 
-Update SPEC.md when gameplay requirements or verified rules change.
+Update SPECS.md when gameplay requirements or verified rules change.
 
 Update PLAN.md when implementation progress or development strategy changes.
 
@@ -351,7 +351,7 @@ Do not prioritize:
 - Advanced development tooling.
 - Unnecessary abstractions.
 - Unnecessary visual polish.
-- Mechanics outside SPEC.md.
+- Mechanics outside SPECS.md.
 
 Core playable requirements take priority.
 
