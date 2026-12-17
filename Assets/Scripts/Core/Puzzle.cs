@@ -23,7 +23,7 @@ namespace BlockEscape.Core
 
             _blocks = level.Blocks.Select((definition, id) => new Block(id, definition)).ToList();
             foreach (var block in _blocks)
-                foreach (var cell in block.OccupiedCells)
+                foreach (var cell in block.CoveredTiles)
                     _occupancy.Add(cell, block);
         }
 
@@ -32,14 +32,151 @@ namespace BlockEscape.Core
         public IReadOnlyList<Block> Blocks => _blocks;
         public IReadOnlyList<Exit> Exits => Level.Exits;
 
-        /// <summary>The block covering a tile, or null.</summary>
+        /// <summary>The block being dragged, or null. Only one block moves at a time.</summary>
+        public Block DraggedBlock { get; private set; }
+
+        /// <summary>
+        /// The parked block covering a tile, or null. The dragged block is not parked: it
+        /// leaves the occupancy when picked up and rejoins it when released.
+        /// </summary>
         public Block BlockAt(Cell cell) => _occupancy.TryGetValue(cell, out var block) ? block : null;
 
         /// <summary>
-        /// Whether a block may occupy this tile: playable and not covered by another
+        /// Whether a block may occupy this tile: playable and not covered by a parked
         /// block. Collision asks here rather than the board, so later obstructions
         /// (closed shutters) are added in one place.
         /// </summary>
         public bool IsFree(Cell cell) => Board.IsPlayable(cell) && BlockAt(cell) == null;
+
+        /// <summary>Whether the player may pick this block up. Later rules (locks) add their check here.</summary>
+        public bool CanMove(Block block) =>
+            block != null && block.Id >= 0 && block.Id < _blocks.Count && _blocks[block.Id] == block;
+
+        /// <summary>Picks a block up. False, with no change, while another block is dragged or this one cannot move.</summary>
+        public bool BeginDrag(Block block)
+        {
+            if (DraggedBlock != null || !CanMove(block))
+                return false;
+
+            foreach (var cell in block.CoveredTiles)
+                _occupancy.Remove(cell);
+            DraggedBlock = block;
+            return true;
+        }
+
+        /// <summary>
+        /// Moves the dragged block from where it is towards target, which may be anywhere,
+        /// and returns where it ended up. Each axis moves towards target on its own: a block
+        /// blocked on one axis slides on the other at full speed, and turns at the first
+        /// opening it reaches. Where both axes are free from the start, the axis nearer the
+        /// drag direction goes first. It stops only when neither axis can move closer, so
+        /// calling again with the same target changes nothing. It never overlaps anything
+        /// that is not free.
+        /// </summary>
+        public Position DragTo(Position target)
+        {
+            var block = RequireDraggedBlock();
+            bool xFirst = Math.Abs((long)target.X - block.Position.X) >= Math.Abs((long)target.Y - block.Position.Y);
+            // Each sweep only moves towards target, so this ends.
+            Position before;
+            do
+            {
+                before = block.Position;
+                block.Position = Sweep(block, target, alongX: xFirst);
+                block.Position = Sweep(block, target, alongX: !xFirst);
+            }
+            while (block.Position != before);
+            return block.Position;
+        }
+
+        /// <summary>Drops the dragged block, snapping it to the nearest tile.</summary>
+        public void EndDrag()
+        {
+            var block = RequireDraggedBlock();
+            // Always free: the nearest tile's cells are a subset of the tiles the block
+            // overlaps now, and DragTo only ever leaves it where every overlapped tile is free.
+            block.Position = Position.FromCell(block.Position.NearestCell());
+            foreach (var cell in block.CoveredTiles)
+                _occupancy.Add(cell, block);
+            DraggedBlock = null;
+        }
+
+        private Block RequireDraggedBlock() =>
+            DraggedBlock ?? throw new InvalidOperationException("No block is being dragged.");
+
+        /// <summary>
+        /// Moves the block along one axis towards target and returns where it stops: blocked,
+        /// at target, or at the first point where the other axis can move towards target
+        /// (the first chance to turn).
+        /// </summary>
+        private Position Sweep(Block block, Position target, bool alongX)
+        {
+            var position = block.Position;
+            while (true)
+            {
+                var step = Advance(block, position, target, alongX, out bool blocked);
+                if (step == position)
+                    return position;
+                position = step;
+                if (blocked || Advance(block, position, target, !alongX, out _) != position)
+                    return position;
+            }
+        }
+
+        /// <summary>
+        /// One move along an axis towards target: to the next point where a body edge crosses
+        /// a tile line, or to target if nearer. The tiles under the body only change at such
+        /// points, so checking the end of the move is exact. If the end overlaps a tile that
+        /// is not free, the block stops one unit short, flush against it, and blocked is true.
+        /// Returns position when already level with target.
+        /// </summary>
+        private Position Advance(Block block, Position position, Position target, bool alongX, out bool blocked)
+        {
+            blocked = false;
+            int current = alongX ? position.X : position.Y;
+            int goal = alongX ? target.X : target.Y;
+            if (current == goal)
+                return position;
+
+            int direction = goal > current ? 1 : -1;
+            int next = NextEdgeCrossing(current, direction);
+            if (direction > 0 ? next > goal : next < goal)
+                next = goal;
+
+            var step = alongX ? new Position(next, position.Y) : new Position(position.X, next);
+            if (Fits(block, step))
+                return step;
+
+            blocked = true;
+            next -= direction;
+            return alongX ? new Position(next, position.Y) : new Position(position.X, next);
+        }
+
+        /// <summary>
+        /// The nearest coordinate past current, in direction, where a body edge enters or
+        /// leaves a tile. Moving up, the far edge enters the next tile at BodyInset + 1 past a
+        /// line and the near edge leaves its tile at BodyInset before the next line; moving
+        /// down mirrors that.
+        /// </summary>
+        private static int NextEdgeCrossing(int current, int direction)
+        {
+            const int u = Position.UnitsPerTile;
+            const int m = BlockShape.BodyInset;
+            return direction > 0
+                ? Math.Min(NextWithRemainder(current, 1, m + 1), NextWithRemainder(current, 1, u - m))
+                : Math.Max(NextWithRemainder(current, -1, u - m - 1), NextWithRemainder(current, -1, m));
+        }
+
+        /// <summary>The nearest coordinate past current, in direction, whose remainder modulo a tile is remainder.</summary>
+        private static int NextWithRemainder(int current, int direction, int remainder)
+        {
+            const int u = Position.UnitsPerTile;
+            int offset = current - Position.TileFloor(current) * u;
+            int distance = direction > 0 ? remainder - offset : offset - remainder;
+            distance = ((distance % u) + u) % u;
+            return current + direction * (distance == 0 ? u : distance);
+        }
+
+        private bool Fits(Block block, Position position) => block.Shape.TilesUnder(position).All(IsFree);
     }
 }

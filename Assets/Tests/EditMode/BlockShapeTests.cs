@@ -38,6 +38,52 @@ namespace BlockEscape.Core.Tests
         }
 
         [Test]
+        public void TilesUnder_AlignedPosition_EqualsCellsAt()
+        {
+            var shape = BlockShape.Rectangle(2, 1);
+
+            Assert.That(shape.TilesUnder(Position.FromCell(new Cell(3, 4))),
+                Is.EquivalentTo(shape.CellsAt(new Cell(3, 4))));
+        }
+
+        [Test]
+        public void TilesUnder_BetweenTiles_CoversBothNeighboursOnThatAxis()
+        {
+            var shape = BlockShape.Rectangle(1, 1);
+            int half = Position.UnitsPerTile / 2;
+
+            Assert.That(shape.TilesUnder(new Position(half, 0)),
+                Is.EquivalentTo(new[] { new Cell(0, 0), new Cell(1, 0) }));
+            Assert.That(shape.TilesUnder(new Position(-half, half)),
+                Is.EquivalentTo(new[] { new Cell(-1, 0), new Cell(0, 0), new Cell(-1, 1), new Cell(0, 1) }));
+        }
+
+        [Test]
+        public void TilesUnder_WithinTheBodyInset_StaysOnOneTile()
+        {
+            var shape = BlockShape.Rectangle(1, 1);
+
+            Assert.That(shape.TilesUnder(new Position(BlockShape.BodyInset, -BlockShape.BodyInset)),
+                Is.EquivalentTo(new[] { new Cell(0, 0) }));
+            Assert.That(shape.TilesUnder(new Position(BlockShape.BodyInset + 1, 0)),
+                Is.EquivalentTo(new[] { new Cell(0, 0), new Cell(1, 0) }));
+        }
+
+        [Test]
+        public void TilesUnder_NonRectangularShape_FollowsItsCells()
+        {
+            var shape = GridText.ParseShape(new[]
+            {
+                "#.",
+                "##",
+            });
+
+            // Shifted half a tile right: the arm at (0, 1) reaches (1, 1) but not (2, 1).
+            Assert.That(shape.TilesUnder(new Position(Position.UnitsPerTile / 2, 0)),
+                Is.EquivalentTo(new[] { new Cell(0, 0), new Cell(1, 0), new Cell(2, 0), new Cell(0, 1), new Cell(1, 1) }));
+        }
+
+        [Test]
         public void EmptyShape_Throws()
         {
             Assert.Throws<ArgumentException>(() => new BlockShape(new Cell[0]));

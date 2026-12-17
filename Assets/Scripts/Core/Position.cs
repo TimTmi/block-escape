@@ -23,12 +23,15 @@ namespace BlockEscape.Core
 
         public bool IsTileAligned => X % UnitsPerTile == 0 && Y % UnitsPerTile == 0;
 
-        /// <summary>The tile at this position. Only defined when the position is tile-aligned.</summary>
-        public Cell ToCell()
+        /// <summary>The nearest tile. Halfway points round up (towards +x and +y).</summary>
+        public Cell NearestCell() =>
+            new Cell(TileFloor(X + UnitsPerTile / 2), TileFloor(Y + UnitsPerTile / 2));
+
+        /// <summary>The tile index containing this coordinate, rounding down for negatives too.</summary>
+        public static int TileFloor(int units)
         {
-            if (!IsTileAligned)
-                throw new InvalidOperationException($"Position {this} is not tile-aligned.");
-            return new Cell(X / UnitsPerTile, Y / UnitsPerTile);
+            int tile = units / UnitsPerTile;
+            return units % UnitsPerTile < 0 ? tile - 1 : tile;
         }
 
         public bool Equals(Position other) => X == other.X && Y == other.Y;

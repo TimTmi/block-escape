@@ -44,5 +44,36 @@ namespace BlockEscape.Core
         public int Height { get; }
 
         public IEnumerable<Cell> CellsAt(Cell origin) => _cells.Select(c => origin + c);
+
+        /// <summary>
+        /// Each side of a block's body sits this far inside its tiles: a 1x1 body is 900 x 900
+        /// units of a 1000-unit tile. The wiggle room lets a block slightly off a tile line
+        /// still pass a gap; occupancy and snapping stay whole-tile.
+        /// </summary>
+        public const int BodyInset = Position.UnitsPerTile / 20;
+
+        /// <summary>
+        /// Every tile the block body overlaps with its origin at a sub-tile position. Touching
+        /// an edge is not overlap. Equals CellsAt when the position is aligned. Each cell's body
+        /// is its tile shrunk by BodyInset on every side: against whole-tile obstacles that
+        /// collides exactly like the whole shape shrunk at its outline, because no tile fits in
+        /// the seams between cells.
+        /// </summary>
+        public IEnumerable<Cell> TilesUnder(Position position)
+        {
+            const int u = Position.UnitsPerTile;
+            var tiles = new HashSet<Cell>();
+            foreach (var cell in _cells)
+            {
+                int left = position.X + cell.X * u + BodyInset;
+                int bottom = position.Y + cell.Y * u + BodyInset;
+                int right = left + u - 2 * BodyInset;
+                int top = bottom + u - 2 * BodyInset;
+                for (int x = Position.TileFloor(left); x <= Position.TileFloor(right - 1); x++)
+                    for (int y = Position.TileFloor(bottom); y <= Position.TileFloor(top - 1); y++)
+                        tiles.Add(new Cell(x, y));
+            }
+            return tiles;
+        }
     }
 }
