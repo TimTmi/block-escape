@@ -106,6 +106,14 @@ Unverified mechanics are not required.
 - The block disappears after completing the exit animation.
 - Its occupied space becomes available after removal.
 
+Exit interaction rules (implementation reading of the rules above):
+
+- Verified against the reference: a block enters an exit when it is dragged into the opening (during the drag, not on release): its body pokes slightly past the board edge. The drag ends and the exit animation starts. A block resting flush against an exit without being pushed in does not exit.
+- A block passes when its body fits the opening with the same wiggle room as any gap (§3.2), and its whole shape can slide straight out: every board tile its cells pass over is free, and every cell crosses the board edge within the opening. A block wider than the opening, or with any part blocked on the way out, is stopped like a wall.
+- An exit of another color acts as a wall.
+- During the exit animation the block still occupies its tiles and cannot be picked up.
+- Design choice, not observed in the reference: a block leaves through one exit; adjacent exits of the same color do not combine into a wider opening. A level that needs a wider opening uses one longer exit.
+
 Exit capacity should follow the chosen level design. No additional capacity mechanics are required.
 
 ### 3.5 Layered Blocks
