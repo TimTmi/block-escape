@@ -16,10 +16,10 @@ namespace BlockEscape.Core
         public int Id { get; }
         public ColorId Color { get; }
         public BlockShape Shape { get; }
-        public Position Position { get; }
+        public Position Position { get; internal set; }
 
-        /// <summary>The tiles the block covers. Only defined while it is tile-aligned.</summary>
-        public IEnumerable<Cell> OccupiedCells => Shape.CellsAt(Position.ToCell());
+        /// <summary>The tiles the block overlaps at its current position.</summary>
+        public IEnumerable<Cell> CoveredTiles => Shape.TilesUnder(Position);
 
         public override string ToString() => $"Block {Id} ({Color})";
     }
