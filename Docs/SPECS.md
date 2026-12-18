@@ -313,13 +313,15 @@ Inventory behavior:
 
 Five playable levels are required.
 
-| Level | Difficulty | Design objective |
-|---|---|---|
-| 1 | Very easy | Introduce basic movement and objectives |
-| 2 | Easy | Reinforce fundamental rules |
-| 3 | Medium | Introduce additional constraints |
-| 4 | Hard | Combine multiple constraints |
-| 5 | Very hard | Require mastery of core mechanics |
+| Level | Difficulty | New concept | Design objective |
+|---|---|---|---|
+| 1 | Very easy | Normal blocks and exits | Introduce basic movement and objectives |
+| 2 | Easy | Locked exits (with the progression counter) | Reinforce fundamental rules |
+| 3 | Medium | Locked blocks | Introduce additional constraints |
+| 4 | Hard | Layered blocks | Combine multiple constraints |
+| 5 | Very hard | Shutters | Require mastery of core mechanics |
+
+Each level introduces exactly one new concept, and later levels may reuse the concepts of earlier ones. Non-rectangular blocks and static inner boundaries are layout features, not concepts: any level may use them.
 
 Difficulty must increase through meaningful puzzle complexity.
 
