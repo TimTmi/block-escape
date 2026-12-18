@@ -1,13 +1,15 @@
 using System;
 using BlockEscape.Core;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace BlockEscape.Game
 {
     /// <summary>
     /// Runs one level: builds the core Puzzle from the level asset, sets up the views that
     /// draw it and the input that drags its blocks, and moves the core's time forward every
-    /// frame. An invalid level throws InvalidLevelException listing every error.
+    /// frame. Restart builds it all again from the asset. An invalid level throws
+    /// InvalidLevelException listing every error.
     /// </summary>
     public sealed class LevelController : MonoBehaviour
     {
@@ -17,6 +19,7 @@ namespace BlockEscape.Game
         [SerializeField] private DragInput _dragInput;
         [SerializeField] private TimerView _timerView;
         [SerializeField] private ResultView _resultView;
+        [SerializeField] private Button _restartButton;
         [SerializeField] private Camera _camera;
 
         [Tooltip("HUD strip along the top of the screen (screen space overlay); the board is fitted below it.")]
@@ -27,7 +30,16 @@ namespace BlockEscape.Game
 
         public Puzzle Puzzle { get; private set; }
 
-        private void Start()
+        private void Awake() => _restartButton.onClick.AddListener(Restart);
+
+        private void Start() => Restart();
+
+        /// <summary>
+        /// Starts the level from the beginning: a new Puzzle from the level asset (blocks,
+        /// exits and timer as the level defines them, timer not yet started) and every view
+        /// rebuilt for it, so nothing of the previous attempt carries over.
+        /// </summary>
+        public void Restart()
         {
             Puzzle = new Puzzle(_level.ToDefinition());
             var colors = _level.DisplayColors();
