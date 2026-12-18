@@ -35,9 +35,16 @@ namespace BlockEscape.Game
         private Puzzle _puzzle;
         private BoardView _board;
 
-        /// <summary>Creates one view per block, shown where the block is. Call once per puzzle.</summary>
+        /// <summary>
+        /// Creates one view per block, shown where the block is, replacing the views of an
+        /// earlier puzzle. Build the board first: rebuilding it removes the old exit masks.
+        /// </summary>
         public void Build(Puzzle puzzle, BoardView board, IReadOnlyDictionary<ColorId, Color> colors)
         {
+            foreach (Transform child in transform)
+                Destroy(child.gameObject);
+            _views.Clear();
+            _leaving.Clear();
             _puzzle = puzzle;
             _board = board;
             foreach (var block in puzzle.Blocks)

@@ -111,9 +111,12 @@ namespace BlockEscape.Game
             return SpriteQuad.CreateMask(transform, $"Exit mask {exit.Side} {exit.Start}", _tileSprite, low, ToLocal(max) + lift);
         }
 
-        /// <summary>Creates the tiles, walls and exits. Call once per board.</summary>
+        /// <summary>Creates the tiles, walls and exits, replacing whatever an earlier Build (or an exit mask) left.</summary>
         public void Build(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
         {
+            foreach (Transform child in transform)
+                Destroy(child.gameObject);
+            _exits.Clear();
             BuildTiles(board);
             BuildWalls(board, exits, colors);
         }

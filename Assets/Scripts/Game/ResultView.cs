@@ -8,7 +8,7 @@ namespace BlockEscape.Game
     /// Shows the end of a level: a panel over the board saying whether it was won or lost.
     /// Only reads Puzzle.Status, which the core decides (won once every block is removed, lost
     /// once time runs out). The panel waits a moment, so the last exit or the timeout snap can
-    /// be seen, then fades in.
+    /// be seen, then fades in. Its buttons (restart) take clicks only once it is fully shown.
     /// </summary>
     public sealed class ResultView : MonoBehaviour
     {
@@ -33,6 +33,7 @@ namespace BlockEscape.Game
         {
             _puzzle = puzzle;
             _sinceEnd = -1f;
+            _panel.interactable = _panel.blocksRaycasts = false;
             _panel.gameObject.SetActive(false);
         }
 
@@ -52,6 +53,7 @@ namespace BlockEscape.Game
                 _sinceEnd += Time.deltaTime;
             }
             _panel.alpha = Alpha(_sinceEnd, _delay, _fade);
+            _panel.interactable = _panel.blocksRaycasts = _panel.alpha >= 1f;
         }
 
         /// <summary>The panel's heading for a finished level.</summary>
