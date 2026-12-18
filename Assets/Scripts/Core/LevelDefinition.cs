@@ -46,6 +46,13 @@ namespace BlockEscape.Core
                 }
                 if (Blocks[i].Color.Value == null)
                     errors.Add($"Block {i} has no color.");
+                if (Blocks[i].InnerColor is ColorId inner)
+                {
+                    if (inner.Value == null)
+                        errors.Add($"Block {i} has no inner color.");
+                    else if (inner == Blocks[i].Color)
+                        errors.Add($"Block {i} has the same inner and outer color ({inner}).");
+                }
                 foreach (var cell in Blocks[i].Shape.CellsAt(Blocks[i].Origin))
                 {
                     if (!Board.IsPlayable(cell))
@@ -79,13 +86,17 @@ namespace BlockEscape.Core
                 }
             }
 
-            // Not a solvability check: only that every block color has somewhere to leave.
+            // Not a solvability check: only that every layer's color has somewhere to leave.
             var exitColors = new HashSet<ColorId>(Exits.Where(e => e != null).Select(e => e.Color));
             for (int i = 0; i < Blocks.Count; i++)
             {
-                var color = Blocks[i]?.Color ?? default;
+                if (Blocks[i] == null)
+                    continue;
+                var color = Blocks[i].Color;
                 if (color.Value != null && !exitColors.Contains(color))
                     errors.Add($"Block {i} is {color}, but no exit is {color}.");
+                if (Blocks[i].InnerColor is ColorId inner && inner.Value != null && !exitColors.Contains(inner))
+                    errors.Add($"Block {i} is {inner} inside, but no exit is {inner}.");
             }
 
             return errors;

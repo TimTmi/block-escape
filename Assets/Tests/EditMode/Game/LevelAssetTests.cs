@@ -58,6 +58,22 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
+        public void InnerColor_MakesALayeredBlock_AndLeftEmptyASingleLayerOne()
+        {
+            var level = NewLevel("..");
+            AddBlock(level, _red, "#", new Vector2Int(0, 0), _blue);
+            AddBlock(level, _blue, "#", new Vector2Int(1, 0));
+            AddExit(level, _red, new Vector2Int(0, 0), Direction.Up, 1);
+            AddExit(level, _blue, new Vector2Int(1, 0), Direction.Up, 1);
+
+            var blocks = level.ToDefinition().Blocks;
+
+            Assert.That(blocks[0].Color, Is.EqualTo(new ColorId("Red")));
+            Assert.That(blocks[0].InnerColor, Is.EqualTo(new ColorId("Blue")));
+            Assert.That(blocks[1].InnerColor, Is.Null);
+        }
+
+        [Test]
         public void BoardText_FirstRowIsTop_WindowsLineEndsAndTrailingBlankLinesIgnored()
         {
             var level = NewLevel("..\r\n.#\r\n\r\n  \n");
@@ -96,7 +112,7 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
-        public void DisplayColors_MapsEachUsedColorIdToItsDisplayColor_SkippingMissingOnes()
+        public void DisplayColors_MapsEachUsedColorIdToItsDisplayColor_InnerColorsIncluded_SkippingMissingOnes()
         {
             using (var so = new SerializedObject(_red))
             {
@@ -104,7 +120,8 @@ namespace BlockEscape.Game.Tests
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
             var level = NewLevel("..");
-            AddBlock(level, _red, "#", new Vector2Int(0, 0));
+            var green = NewColor("Green");
+            AddBlock(level, _red, "#", new Vector2Int(0, 0), green);
             AddBlock(level, null, "#", new Vector2Int(1, 0));
             AddExit(level, _red, new Vector2Int(0, 0), Direction.Up, 1);
             AddExit(level, _blue, new Vector2Int(1, 0), Direction.Up, 1);
@@ -115,6 +132,7 @@ namespace BlockEscape.Game.Tests
             {
                 { new ColorId("Red"), Color.red },
                 { new ColorId("Blue"), Color.white },
+                { new ColorId("Green"), Color.white },
             }));
         }
 
@@ -138,12 +156,13 @@ namespace BlockEscape.Game.Tests
             return level;
         }
 
-        private static void AddBlock(LevelAsset level, BlockColor color, string shape, Vector2Int origin)
+        private static void AddBlock(LevelAsset level, BlockColor color, string shape, Vector2Int origin, BlockColor innerColor = null)
         {
             Edit(level, so =>
             {
                 var entry = Append(so.FindProperty("_blocks"));
                 entry.FindPropertyRelative("_color").objectReferenceValue = color;
+                entry.FindPropertyRelative("_innerColor").objectReferenceValue = innerColor;
                 entry.FindPropertyRelative("_shape").stringValue = shape;
                 entry.FindPropertyRelative("_origin").vector2IntValue = origin;
             });

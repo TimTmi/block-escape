@@ -37,8 +37,9 @@ namespace BlockEscape.Core
 
         /// <summary>
         /// Lost once the timer runs out, won once every block is removed, playing until then.
-        /// The timer stops when no block is left in play, so a level cannot be lost while its
-        /// last blocks play their exit animations.
+        /// The timer stops once every block has left for good or is on its way out, so a level
+        /// cannot be lost while its last blocks play their exit animations. A layered block
+        /// losing its outer layer is not on its way out: it stays on the board.
         /// </summary>
         public PuzzleStatus Status =>
             Timer.HasExpired ? PuzzleStatus.Lost
@@ -146,16 +147,25 @@ namespace BlockEscape.Core
         public void EndDrag() => Drop(RequireDraggedBlock());
 
         /// <summary>
-        /// Removes a block whose exit animation has finished, freeing its tiles. Until then
-        /// an Exiting block still covers them. Removing the last block wins the level. An
-        /// animation that was already playing may still finish after the level is lost.
-        /// Throws, with no change, for any block that is not Exiting.
+        /// Finishes an exit animation. A single-layer block is removed, freeing its tiles;
+        /// removing the last block wins the level. A layered block only loses its outer layer:
+        /// it stays where it is, covering its tiles, as a single-layer block of its inner color,
+        /// back in play for the player to pick up again. Until then an Exiting block still
+        /// covers its tiles. An animation that was already playing may still finish after the
+        /// level is lost. Throws, with no change, for any block that is not Exiting.
         /// </summary>
         public void CompleteExit(Block block)
         {
             if (!Owns(block) || block.State != BlockState.Exiting)
                 throw new InvalidOperationException($"{block?.ToString() ?? "null"} is not leaving through an exit.");
 
+            if (block.IsLayered)
+            {
+                block.RemoveOuterLayer();
+                block.Exit = null;
+                block.State = BlockState.InPlay;
+                return;
+            }
             foreach (var cell in block.CoveredTiles)
                 _occupancy.Remove(cell);
             block.State = BlockState.Removed;
@@ -163,21 +173,25 @@ namespace BlockEscape.Core
 
         /// <summary>
         /// Moves time forward by elapsed, which presentation passes every frame, gameplay
-        /// animations included. The timer counts it down once started, unless paused or no
-        /// block is left in play. When time runs out the level is lost, and a block being
+        /// animations included. The timer counts it down once started, unless paused or every
+        /// block has left for good or is on its way out. When time runs out the level is lost, and a block being
         /// dragged is dropped where it is, snapped like a release. Throws for negative time.
         /// </summary>
         public void Advance(TimeSpan elapsed)
         {
             if (elapsed < TimeSpan.Zero)
                 throw new ArgumentOutOfRangeException(nameof(elapsed), elapsed, "Time cannot go backwards.");
-            if (Status != PuzzleStatus.Playing || _blocks.All(block => block.State != BlockState.InPlay))
+            if (Status != PuzzleStatus.Playing || _blocks.All(IsLeavingForGood))
                 return;
 
             Timer.Advance(elapsed);
             if (Timer.HasExpired && DraggedBlock != null)
                 Drop(DraggedBlock);
         }
+
+        /// <summary>Whether a block is removed or leaving with no layer left to stay behind.</summary>
+        private static bool IsLeavingForGood(Block block) =>
+            block.State == BlockState.Removed || (block.State == BlockState.Exiting && !block.IsLayered);
 
         private bool Owns(Block block) =>
             block != null && block.Id >= 0 && block.Id < _blocks.Count && _blocks[block.Id] == block;

@@ -16,7 +16,11 @@ namespace BlockEscape.Game
         [Serializable]
         private sealed class BlockEntry
         {
+            [Tooltip("The block's color; for a layered block, its outer layer's.")]
             [SerializeField] internal BlockColor _color;
+
+            [Tooltip("Leave empty for a single-layer block. Set, the block is layered: its outer layer (Color) comes off through an exit of that color, leaving a block of this color in place.")]
+            [SerializeField] internal BlockColor _innerColor;
 
             [Tooltip("'#' marks the block's cells, '.' or ' ' an empty spot.")]
             [SerializeField, TextArea(1, 8)] internal string _shape = "#";
@@ -63,7 +67,8 @@ namespace BlockEscape.Game
                 var entry = _blocks[i];
                 var shape = Read($"Block {i} shape", errors, () => GridText.ParseShape(Rows(entry._shape)));
                 if (shape != null)
-                    blocks.Add(new BlockDefinition(IdOf(entry._color), shape, ToCell(entry._origin)));
+                    blocks.Add(new BlockDefinition(IdOf(entry._color), shape, ToCell(entry._origin),
+                        entry._innerColor != null ? entry._innerColor.Id : (ColorId?)null));
             }
 
             var exits = new List<Exit>();
@@ -89,7 +94,10 @@ namespace BlockEscape.Game
         {
             var colors = new Dictionary<ColorId, Color>();
             foreach (var entry in _blocks)
+            {
                 Add(entry._color);
+                Add(entry._innerColor);
+            }
             foreach (var entry in _exits)
                 Add(entry._color);
             return colors;
