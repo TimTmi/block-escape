@@ -105,30 +105,104 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
-        public void Sync_FollowsTheBlockAndHidesItOnceRemoved()
+        public void Sync_AnExitingBlockSlidesOutThroughItsExit_ThenIsRemovedAndHidden()
         {
             var puzzle = NewPuzzle(new[] { ".", ".", "." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)),
                 new Exit(new Cell(0, 2), Direction.Up, 1, Red));
             var block = puzzle.Blocks[0];
-            var view = _blocksRoot.AddComponent<BlocksView>();
+            var view = NewBlocksView(exitSpeed: 10f);
             view.Build(puzzle, _board, Colors);
             var blockView = _blocksRoot.transform.GetChild(0);
 
             puzzle.BeginDrag(block);
             puzzle.DragTo(new Position(0, 1500));
             view.Sync(0f);
-
-            Assert.That(block.Position, Is.Not.EqualTo(new Position(0, 0)));
-            Assert.That(blockView.position, Is.EqualTo(_board.ToWorld(new Vector2(block.Position.X, block.Position.Y) / Position.UnitsPerTile)));
+            Assert.That(ShownY(blockView), Is.EqualTo(1.5f).Within(Tolerance));
 
             puzzle.DragTo(new Position(0, 5000));
-            view.Sync(0f);
             Assert.That(block.State, Is.EqualTo(BlockState.Exiting));
-            Assert.That(blockView.gameObject.activeSelf, Is.True, "still shown while it leaves");
+            view.Sync(0.1f);
 
-            puzzle.CompleteExit(block);
-            view.Sync(0f);
+            // From where it was drawn, at 10 tiles a second, towards 0.3 tiles (the wall) past the
+            // opening at y = 3; the mask past the exit hides only its faces.
+            Assert.That(ShownY(blockView), Is.EqualTo(2.5f).Within(Tolerance));
+            Assert.That(ShownX(blockView), Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(block.State, Is.EqualTo(BlockState.Exiting), "still leaving");
+            Assert.That(blockView.gameObject.activeSelf, Is.True);
+            var mask = _boardRoot.GetComponentInChildren<SpriteMask>();
+            Assert.That(mask, Is.Not.Null);
+            Assert.That(blockView.GetComponentsInChildren<SpriteRenderer>().Select(face => face.maskInteraction),
+                Is.All.EqualTo(SpriteMaskInteraction.VisibleOutsideMask));
+
+            view.Sync(0.1f);
+
+            Assert.That(block.State, Is.EqualTo(BlockState.Removed));
+            Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Won));
+            Assert.That(ShownY(blockView), Is.EqualTo(3.3f).Within(Tolerance));
             Assert.That(blockView.gameObject.activeSelf, Is.False);
+            Assert.That(mask.gameObject.activeSelf, Is.False);
+            Assert.DoesNotThrow(() => view.Sync(1f), "removed once");
+        }
+
+        [Test]
+        public void Sync_ABlockSnappedOntoAnExit_SlidesSidewaysOntoItsLineFirst()
+        {
+            var puzzle = NewPuzzle(new[] { "...", "...", "..." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(1, 0)),
+                new Exit(new Cell(1, 2), Direction.Up, 1, Red));
+            var block = puzzle.Blocks[0];
+            var view = NewBlocksView(exitSpeed: 10f);
+            view.Build(puzzle, _board, Colors);
+            var blockView = _blocksRoot.transform.GetChild(0);
+
+            puzzle.BeginDrag(block);
+            puzzle.DragTo(new Position(1300, 2000));
+            view.Sync(0f);
+            puzzle.DragTo(new Position(1300, 2200));
+            Assert.That(block.State, Is.EqualTo(BlockState.Exiting), "snapped onto the exit");
+
+            view.Sync(0.02f);
+            Assert.That(ShownX(blockView), Is.EqualTo(1.1f).Within(Tolerance), "sideways first");
+            Assert.That(ShownY(blockView), Is.EqualTo(2f).Within(Tolerance));
+
+            view.Sync(0.02f);
+            Assert.That(ShownX(blockView), Is.EqualTo(1f).Within(Tolerance));
+            Assert.That(ShownY(blockView), Is.EqualTo(2.1f).Within(Tolerance), "then out with the rest of the step");
+        }
+
+        [Test]
+        public void Sync_TheWayOutPlaysOn_WhileAnotherBlockIsDragged_AndAfterTheLevelIsLost()
+        {
+            var level = new LevelDefinition(GridText.ParseBoard(new[] { "..", ".." }),
+                new[]
+                {
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)),
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(1, 0)),
+                },
+                new[] { new Exit(new Cell(0, 1), Direction.Up, 1, Red) },
+                TimeSpan.FromMinutes(1));
+            var puzzle = new Puzzle(level);
+            var (leaving, other) = (puzzle.Blocks[0], puzzle.Blocks[1]);
+            var view = NewBlocksView(exitSpeed: 10f);
+            view.Build(puzzle, _board, Colors);
+            var leavingView = _blocksRoot.transform.GetChild(0);
+
+            puzzle.BeginDrag(leaving);
+            puzzle.DragTo(new Position(0, 5000));
+            view.Sync(0.05f);
+            float started = ShownY(leavingView);
+
+            Assert.That(puzzle.BeginDrag(other), Is.True, "the animation does not hold up input");
+            puzzle.DragTo(new Position(1000, 1000));
+            view.Sync(0.05f);
+            Assert.That(ShownY(leavingView), Is.EqualTo(started + 0.5f).Within(Tolerance), "a drag does not hold it up");
+
+            puzzle.Advance(TimeSpan.FromMinutes(2));
+            Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Lost));
+            view.Sync(1f);
+
+            Assert.That(leaving.State, Is.EqualTo(BlockState.Removed), "losing does not stop it");
+            Assert.That(other.State, Is.EqualTo(BlockState.InPlay));
+            Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Lost));
         }
 
         [Test]
@@ -196,6 +270,19 @@ namespace BlockEscape.Game.Tests
             _boardRoot.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.StartsWith(piece) && sprite.name.EndsWith(" " + face)).ToList();
 
         private float ShownX(Transform blockView) => _board.WorldToTiles(blockView.position).x;
+
+        private float ShownY(Transform blockView) => _board.WorldToTiles(blockView.position).y;
+
+        private BlocksView NewBlocksView(float exitSpeed)
+        {
+            var view = _blocksRoot.AddComponent<BlocksView>();
+            using (var so = new SerializedObject(view))
+            {
+                so.FindProperty("_exitSpeed").floatValue = exitSpeed;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            return view;
+        }
 
         private static Puzzle NewPuzzle(string[] board, BlockDefinition block, params Exit[] exits)
         {

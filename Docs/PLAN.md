@@ -152,7 +152,7 @@ Test gameplay rules, state transitions, and interactions independently of presen
 - [x] Implement collision-aware movement presentation.
 - [x] Implement grid snapping on release.
 - [x] Polish drag feel: keep the grab offset, ease the view toward the core position (turns and release snaps slide instead of popping), highlight the picked-up block and corresponding exit.
-- [ ] Animate block removal through exits.
+- [x] Animate block removal through exits.
 - [ ] Implement timer UI.
 - [ ] Implement first-move timer activation.
 - [ ] Implement win/lose UI.
@@ -168,6 +168,7 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 
 - [ ] Implement non-rectangular blocks: exit passage for shaped blocks, rendering, and dragging.
 - [ ] Implement static inner boundaries: level data and rendering (core collision already treats them as non-playable tiles).
+  - Exit masks: level validation lets an exit open onto an inner hole, and every exit mask hides every leaving block (no per-block mask range), so a mask can reach over playable tiles past the hole and hide part of another block leaving there. Before allowing such exits, scope each mask to its own block (per-block sorting group and mask range) or clip it at the hole.
 - [ ] Implement layered block state and layer removal.
 - [ ] Implement freed-unit progression tracking.
 - [ ] Implement locked blocks and exits.

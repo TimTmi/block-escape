@@ -61,7 +61,8 @@ namespace BlockEscape.Game
         /// <summary>
         /// Picks up the block drawn under a world point, if the core allows it. A top face is
         /// drawn over the front face of the block behind it, so the top faces are tried first,
-        /// then the floor, which is where front faces stand.
+        /// then the floor, which is where front faces stand. A leaving block still holds its
+        /// tiles in the core but slides away in the view, so it is passed over.
         /// </summary>
         public void Press(Vector3 world)
         {
@@ -72,7 +73,7 @@ namespace BlockEscape.Game
             {
                 var tiles = _board.WorldToTiles(world, onTop);
                 var block = _puzzle.BlockAt(new Cell(Mathf.FloorToInt(tiles.x), Mathf.FloorToInt(tiles.y)));
-                if (block == null)
+                if (block == null || block.State == BlockState.Exiting)
                     continue;
                 if (_puzzle.BeginDrag(block))
                 {
@@ -95,10 +96,8 @@ namespace BlockEscape.Game
                 return;
 
             var target = BoardView.ToPosition(_board.WorldToTiles(world, _grabbedOnTop) - _grabOffset);
+            // Entering an exit ends the drag; BlocksView plays the way out.
             _puzzle.DragTo(target, Mathf.RoundToInt(_speed * elapsed * Position.UnitsPerTile));
-            // No exit animation yet: the block leaves as soon as it enters the exit.
-            if (block.State == BlockState.Exiting)
-                _puzzle.CompleteExit(block);
         }
 
         /// <summary>Drops the dragged block, which the core snaps to the nearest tile. Does nothing when no block is dragged.</summary>

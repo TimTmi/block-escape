@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using BlockEscape.Core;
 using UnityEngine;
 
@@ -14,14 +15,23 @@ namespace BlockEscape.Game
     /// release slides instead of popping. That straight slide never crosses a wall: both
     /// ends lie within tiles the block overlapped when dropped. While a block is picked up,
     /// it and the exits of its color are highlighted (fading in, pulsing, fading out when
-    /// dropped; see BoardView's highlight style).
+    /// dropped; see BoardView's highlight style). A block that entered an exit slides straight
+    /// out through it and disappears past its outer edge (BoardView.AddExitMask); then this
+    /// view tells the core it is gone (Puzzle.CompleteExit). The slide runs on its own clock:
+    /// input and the rest of the game carry on meanwhile, and nothing stops it.
     /// </summary>
     public sealed class BlocksView : MonoBehaviour
     {
         [Tooltip("How quickly a released block eases onto its tile: higher is snappier. About 3 / this many seconds to settle.")]
         [SerializeField, Min(1f)] private float _snapSharpness = 25f;
 
+        [Tooltip("How fast a block slides out through its exit, in tiles per second.")]
+        [SerializeField, Min(0.1f)] private float _exitSpeed = 10f;
+
         private readonly List<(Block Block, Transform View, Highlight Highlight)> _views = new List<(Block, Transform, Highlight)>();
+
+        /// <summary>Blocks sliding out: where the slide ends, in tiles, and the mask that hides them past the exit.</summary>
+        private readonly Dictionary<Block, (Vector2 End, SpriteMask Mask)> _leaving = new Dictionary<Block, (Vector2, SpriteMask)>();
         private Puzzle _puzzle;
         private BoardView _board;
 
@@ -44,7 +54,8 @@ namespace BlockEscape.Game
 
         /// <summary>
         /// Moves each view towards its block's position, elapsed seconds after the last call:
-        /// the dragged block all the way, the others eased. Removed blocks are hidden. The highlights
+        /// the dragged block all the way, the others eased; an exiting block slides on out and,
+        /// once past its exit, is removed from the core. Removed blocks are hidden. The highlights
         /// move on too: towards lit for the dragged block and the exits of its color, towards
         /// normal for every other. Does nothing before Build.
         /// </summary>
@@ -57,14 +68,68 @@ namespace BlockEscape.Game
             foreach (var (block, view, highlight) in _views)
             {
                 highlight.Step(block == dragged, elapsed);
+                if (block.State == BlockState.Exiting)
+                    Leave(block, view, elapsed);
+                else if (block.State == BlockState.InPlay)
+                    Follow(block, view, block == dragged, ease);
                 view.gameObject.SetActive(block.State != BlockState.Removed);
-                var target = BoardView.ToTiles(block.Position);
-                var shown = _board.WorldToTiles(view.position);
-                shown = block == dragged || (target - shown).sqrMagnitude < SettledDistance * SettledDistance
-                    ? target
-                    : Vector2.Lerp(shown, target, ease);
-                view.position = _board.ToWorld(shown);
             }
+        }
+
+        private void Follow(Block block, Transform view, bool exactly, float ease)
+        {
+            var target = BoardView.ToTiles(block.Position);
+            var shown = _board.WorldToTiles(view.position);
+            shown = exactly || (target - shown).sqrMagnitude < SettledDistance * SettledDistance
+                ? target
+                : Vector2.Lerp(shown, target, ease);
+            view.position = _board.ToWorld(shown);
+        }
+
+        /// <summary>
+        /// Slides an exiting block's view towards the end of its way out at _exitSpeed, from
+        /// wherever it is shown (poked slightly into the opening, or beside it when the core
+        /// snapped it on), and removes the block from the core once there. Sideways first, onto
+        /// the line straight out, so a snapped block does not cut across the wall.
+        /// </summary>
+        private void Leave(Block block, Transform view, float elapsed)
+        {
+            if (!_leaving.TryGetValue(block, out var leaving))
+            {
+                leaving = StartLeaving(block, view);
+                _leaving.Add(block, leaving);
+            }
+
+            var from = _board.WorldToTiles(view.position);
+            bool alongX = block.Exit.Side == Direction.Left || block.Exit.Side == Direction.Right;
+            var onLine = alongX ? new Vector2(from.x, leaving.End.y) : new Vector2(leaving.End.x, from.y);
+            float budget = _exitSpeed * elapsed;
+            var shown = Vector2.MoveTowards(from, onLine, budget);
+            shown = Vector2.MoveTowards(shown, leaving.End, budget - Vector2.Distance(from, shown));
+            view.position = _board.ToWorld(shown);
+            if (shown != leaving.End)
+                return;
+            _puzzle.CompleteExit(block);
+            leaving.Mask.gameObject.SetActive(false);
+            _leaving.Remove(block);
+        }
+
+        /// <summary>
+        /// The way out: straight through the exit from the tile the core put the block on, until
+        /// its rearmost cell is past the exit's outer edge (exit row 0..1, opening at 1, wall
+        /// beyond). Masks what lies past the exit, along that whole way, and lets the block's
+        /// faces be hidden by it.
+        /// </summary>
+        private (Vector2 End, SpriteMask Mask) StartLeaving(Block block, Transform view)
+        {
+            var exit = block.Exit;
+            int rearmost = block.Shape.CellsAt(block.Position.NearestCell()).Min(exit.DistancePast);
+            float travel = 1 - rearmost + _board.WallThickness;
+            var step = new Cell(0, 0).Neighbor(exit.Side);
+            var end = BoardView.ToTiles(block.Position) + new Vector2(step.X, step.Y) * travel;
+            foreach (var face in view.GetComponentsInChildren<SpriteRenderer>(true))
+                face.maskInteraction = SpriteMaskInteraction.VisibleOutsideMask;
+            return (end, _board.AddExitMask(exit, travel));
         }
 
         /// <summary>How near, in tiles, an easing view counts as arrived and jumps the rest.</summary>

@@ -106,8 +106,12 @@ namespace BlockEscape.Core.Tests
         [TestCase(1.0, true, TestName = "Lined up with the opening: exits")]
         [TestCase(1.04, true, TestName = "Off by less than the wiggle room: exits")]
         [TestCase(0.96, true, TestName = "Off the other way by less than the wiggle room: exits")]
-        [TestCase(1.06, false, TestName = "Body still over the wall: waits against it")]
-        public void OffTheOpeningsLine_ExitsOnlyWithinTheWiggleRoom(double fingerX, bool exits)
+        [TestCase(1.06, true, TestName = "Body still over the wall, pushed in: snaps onto the opening and exits")]
+        [TestCase(1.45, true, TestName = "Less than half a tile off, pushed in: snaps onto the opening and exits")]
+        [TestCase(0.55, true, TestName = "Less than half a tile off the other way, pushed in: snaps onto the opening and exits")]
+        [TestCase(1.55, false, TestName = "More than half a tile off: waits against the wall")]
+        [TestCase(0.45, false, TestName = "More than half a tile off the other way: waits against the wall")]
+        public void OffTheOpeningsLine_ExitsWithinHalfATile(double fingerX, bool exits)
         {
             var puzzle = TopRedExit(Square(Red, 1, 0));
             var red = puzzle.Blocks[0];
@@ -129,6 +133,53 @@ namespace BlockEscape.Core.Tests
 
             Assert.That(puzzle.DragTo(At(4, 4)), Is.EqualTo(At(2, 2)));
             Assert.That(red.State, Is.EqualTo(BlockState.Exiting));
+        }
+
+        [Test]
+        public void BesideTheExitWithoutPushingIn_DoesNotSnap_PushingInDoes()
+        {
+            var puzzle = TopRedExit(Square(Red, 1, 0));
+            var red = puzzle.Blocks[0];
+            puzzle.BeginDrag(red);
+
+            Assert.That(puzzle.DragTo(At(1.3, 2)), Is.EqualTo(At(1.3, 2)));
+            Assert.That(red.State, Is.EqualTo(BlockState.InPlay));
+
+            Assert.That(puzzle.DragTo(At(1.3, 2.2)), Is.EqualTo(At(1, 2)));
+            Assert.That(red.State, Is.EqualTo(BlockState.Exiting));
+            Assert.That(puzzle.DraggedBlock, Is.Null);
+        }
+
+        [Test]
+        public void PushedAgainstABlockBelowTheExit_DoesNotSnap()
+        {
+            // The blue block in the exit row stops it a row short: only a block flush against
+            // the opening snaps onto it.
+            var puzzle = TopRedExit(Square(Red, 1, 0), Square(Blue, 1, 2));
+            var red = puzzle.Blocks[0];
+            puzzle.BeginDrag(red);
+
+            puzzle.DragTo(At(1.3, 5));
+
+            Assert.That(red.State, Is.EqualTo(BlockState.InPlay));
+            Assert.That(puzzle.DraggedBlock, Is.SameAs(red));
+        }
+
+        [Test]
+        public void PushedAgainstABlockTowardsAFarTarget_DoesNotSnapIntoTheExitBehind()
+        {
+            // Dragged far left against the blue block: a far-off target must not read as
+            // pushing right into the red exit at its back.
+            var puzzle = Build(Board3x3, new[] { Square(Red, 2, 1), Square(Blue, 1, 1) },
+                new Exit(new Cell(2, 1), Direction.Right, 1, Red),
+                new Exit(new Cell(0, 0), Direction.Left, 1, Blue));
+            var red = puzzle.Blocks[0];
+            puzzle.BeginDrag(red);
+
+            puzzle.DragTo(new Position(int.MinValue, U));
+
+            Assert.That(red.State, Is.EqualTo(BlockState.InPlay));
+            Assert.That(puzzle.DraggedBlock, Is.SameAs(red));
         }
 
         [Test]
