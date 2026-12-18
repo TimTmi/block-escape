@@ -31,6 +31,10 @@ namespace BlockEscape.Game.Tests
                 so.FindProperty("_rowHeight").floatValue = 0.5f;
                 so.FindProperty("_height").floatValue = 0.25f;
                 so.FindProperty("_frontShade").floatValue = 0.5f;
+                // Steady and instant: which pieces light up, not how; HighlightTests covers that.
+                so.FindProperty("_highlight.Amount").floatValue = 0.5f;
+                so.FindProperty("_highlight.PulseDepth").floatValue = 0f;
+                so.FindProperty("_highlight.Fade").floatValue = 0f;
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
             _blocksRoot = new GameObject("Blocks");
@@ -41,6 +45,15 @@ namespace BlockEscape.Game.Tests
         {
             Object.DestroyImmediate(_blocksRoot);
             Object.DestroyImmediate(_boardRoot);
+        }
+
+        [Test]
+        public void Sync_BeforeBuild_DoesNothing()
+        {
+            // A level that fails to load never reaches Build; LateUpdate must not throw every frame.
+            var view = _blocksRoot.AddComponent<BlocksView>();
+
+            Assert.DoesNotThrow(() => view.Sync(0.1f));
         }
 
         [Test]
@@ -140,6 +153,47 @@ namespace BlockEscape.Game.Tests
             view.Sync(1f);
             Assert.That(blockView.position, Is.EqualTo(_board.ToWorld(new Vector2(1f, 0f))), "settled exactly");
         }
+
+        [Test]
+        public void Sync_HighlightsThePickedUpBlockAndItsExit_UntilDropped()
+        {
+            var blue = new ColorId("Blue");
+            var colors = new Dictionary<ColorId, Color> { { Red, Color.red }, { blue, Color.blue } };
+            var level = new LevelDefinition(GridText.ParseBoard(new[] { "..." }),
+                new[]
+                {
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)),
+                    new BlockDefinition(blue, BlockShape.Rectangle(1, 1), new Cell(2, 0)),
+                },
+                new[] { new Exit(new Cell(0, 0), Direction.Left, 1, Red), new Exit(new Cell(2, 0), Direction.Right, 1, blue) },
+                TimeSpan.FromMinutes(1));
+            var puzzle = new Puzzle(level);
+            _board.Build(puzzle.Board, puzzle.Exits, colors);
+            var view = _blocksRoot.AddComponent<BlocksView>();
+            view.Build(puzzle, _board, colors);
+            var red = _blocksRoot.transform.GetChild(0).GetComponentsInChildren<SpriteRenderer>();
+            var other = _blocksRoot.transform.GetChild(1).GetComponentsInChildren<SpriteRenderer>();
+            var redExit = BoardFaces("Exit Left", "top");
+            var blueExit = BoardFaces("Exit Right", "top");
+
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+            view.Sync(0f);
+
+            Assert.That(red.Single(face => face.name.EndsWith(" top")).color, Is.EqualTo(new Color(1f, 0.5f, 0.5f)));
+            Assert.That(red.Single(face => face.name.EndsWith(" front")).color, Is.EqualTo(new Color(0.75f, 0.5f, 0.5f)));
+            Assert.That(other.Single(face => face.name.EndsWith(" top")).color, Is.EqualTo(Color.blue));
+            Assert.That(redExit.Select(top => top.color), Is.All.EqualTo(new Color(1f, 0.5f, 0.5f)));
+            Assert.That(blueExit.Select(top => top.color), Is.All.EqualTo(Color.blue));
+
+            puzzle.EndDrag();
+            view.Sync(0f);
+
+            Assert.That(red.Single(face => face.name.EndsWith(" top")).color, Is.EqualTo(Color.red));
+            Assert.That(redExit.Select(top => top.color), Is.All.EqualTo(Color.red));
+        }
+
+        private List<SpriteRenderer> BoardFaces(string piece, string face) =>
+            _boardRoot.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.StartsWith(piece) && sprite.name.EndsWith(" " + face)).ToList();
 
         private float ShownX(Transform blockView) => _board.WorldToTiles(blockView.position).x;
 

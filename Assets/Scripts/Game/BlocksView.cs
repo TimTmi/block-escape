@@ -12,14 +12,16 @@ namespace BlockEscape.Game
     /// Block.Position, hidden once removed. The dragged block follows exactly (the core
     /// already limits its speed); any other block eases to its position, so the snap on
     /// release slides instead of popping. That straight slide never crosses a wall: both
-    /// ends lie within tiles the block overlapped when dropped.
+    /// ends lie within tiles the block overlapped when dropped. While a block is picked up,
+    /// it and the exits of its color are highlighted (fading in, pulsing, fading out when
+    /// dropped; see BoardView's highlight style).
     /// </summary>
     public sealed class BlocksView : MonoBehaviour
     {
         [Tooltip("How quickly a released block eases onto its tile: higher is snappier. About 3 / this many seconds to settle.")]
         [SerializeField, Min(1f)] private float _snapSharpness = 25f;
 
-        private readonly List<(Block Block, Transform View)> _views = new List<(Block, Transform)>();
+        private readonly List<(Block Block, Transform View, Highlight Highlight)> _views = new List<(Block, Transform, Highlight)>();
         private Puzzle _puzzle;
         private BoardView _board;
 
@@ -33,7 +35,7 @@ namespace BlockEscape.Game
                 var view = new GameObject(block.ToString()).transform;
                 view.SetParent(transform, false);
                 BuildFaces(view, block.Shape, colors[block.Color]);
-                _views.Add((block, view));
+                _views.Add((block, view, board.NewHighlight(view)));
             }
             Sync(float.PositiveInfinity);
         }
@@ -42,17 +44,23 @@ namespace BlockEscape.Game
 
         /// <summary>
         /// Moves each view towards its block's position, elapsed seconds after the last call:
-        /// the dragged block all the way, the others eased. Removed blocks are hidden.
+        /// the dragged block all the way, the others eased. Removed blocks are hidden. The highlights
+        /// move on too: towards lit for the dragged block and the exits of its color, towards
+        /// normal for every other. Does nothing before Build.
         /// </summary>
         public void Sync(float elapsed)
         {
+            if (_puzzle == null) return; // Not built: the level failed to load, keep its error readable.
             float ease = 1f - Mathf.Exp(-_snapSharpness * elapsed);
-            foreach (var (block, view) in _views)
+            var dragged = _puzzle.DraggedBlock;
+            _board.HighlightExits(dragged?.Color, elapsed);
+            foreach (var (block, view, highlight) in _views)
             {
+                highlight.Step(block == dragged, elapsed);
                 view.gameObject.SetActive(block.State != BlockState.Removed);
                 var target = BoardView.ToTiles(block.Position);
                 var shown = _board.WorldToTiles(view.position);
-                shown = block == _puzzle.DraggedBlock || (target - shown).sqrMagnitude < SettledDistance * SettledDistance
+                shown = block == dragged || (target - shown).sqrMagnitude < SettledDistance * SettledDistance
                     ? target
                     : Vector2.Lerp(shown, target, ease);
                 view.position = _board.ToWorld(shown);

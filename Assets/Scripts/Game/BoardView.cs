@@ -33,6 +33,11 @@ namespace BlockEscape.Game
         [Tooltip("How far walls and exits reach out from the board edge, in tiles.")]
         [SerializeField, Range(0.1f, 0.45f)] private float _wallThickness = 0.3f;
 
+        [Tooltip("How a highlighted piece (the picked-up block, the exits of its color) is drawn lighter.")]
+        [SerializeField] private HighlightStyle _highlight = new HighlightStyle { Amount = 0.45f, PulseDepth = 0.6f, PulsePeriod = 0.9f, Fade = 0.15f };
+
+        private readonly List<(ColorId Color, Highlight Highlight)> _exits = new List<(ColorId, Highlight)>();
+
         /// <summary>The area the tiles cover, in local space; walls lie outside it. Set by Build.</summary>
         public Bounds LocalBounds { get; private set; }
 
@@ -63,6 +68,19 @@ namespace BlockEscape.Game
         /// <summary>A board point, in tiles, as the nearest core position.</summary>
         public static Position ToPosition(Vector2 tiles) =>
             new Position(Mathf.RoundToInt(tiles.x * Position.UnitsPerTile), Mathf.RoundToInt(tiles.y * Position.UnitsPerTile));
+
+        /// <summary>A highlight of the faces under root, in the style every highlighted piece shares.</summary>
+        public Highlight NewHighlight(Transform root) => new Highlight(root, _highlight);
+
+        /// <summary>
+        /// Moves the exit highlights elapsed seconds on: towards lit for the exits of a color,
+        /// towards normal for the others (all of them when color is null).
+        /// </summary>
+        public void HighlightExits(ColorId? color, float elapsed)
+        {
+            foreach (var (exitColor, highlight) in _exits)
+                highlight.Step(color.HasValue && exitColor.Equals(color.Value), elapsed);
+        }
 
         /// <summary>Creates the tiles, walls and exits. Call once per board.</summary>
         public void Build(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
@@ -116,21 +134,28 @@ namespace BlockEscape.Game
         /// Every non-playable tile next to the board (diagonals included) is split 3 x 3: bands
         /// _wallThickness wide along its sides and the middle. The parts facing a playable tile
         /// are wall, so any outline gets a closed rim; an exit recolors the parts across its
-        /// opening. A part shows its front face only when no part lies right below it.
+        /// opening. A part shows its front face only when no part lies right below it. Each
+        /// exit's parts are grouped under one object, so HighlightExits can light it up.
         /// </summary>
         private void BuildWalls(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
         {
-            var parts = new Dictionary<(Cell Cell, int I, int J), (string Name, Color Color)>();
+            var parts = new Dictionary<(Cell Cell, int I, int J), (Transform Parent, string Name, Color Color)>();
             foreach (var tile in board.Tiles)
                 foreach (var offset in Neighborhood())
                 {
                     var cell = tile + offset;
                     if (!board.IsPlayable(cell))
-                        AddFacing(parts, cell, tile, ($"Wall {cell}", _wallColor));
+                        AddFacing(parts, cell, tile, (transform, $"Wall {cell}", _wallColor));
                 }
+            var exitRoots = new List<(ColorId, Transform)>();
             foreach (var exit in exits)
+            {
+                var root = new GameObject($"Exit {exit.Side} {exit.Start}").transform;
+                root.SetParent(transform, false);
+                exitRoots.Add((exit.Color, root));
                 foreach (var tile in exit.Cells)
-                    AddFacing(parts, tile.Neighbor(exit.Side), tile, ($"Exit {exit.Side} {exit.Start}", colors[exit.Color]));
+                    AddFacing(parts, tile.Neighbor(exit.Side), tile, (root, root.name, colors[exit.Color]));
+            }
 
             foreach (var pair in parts)
             {
@@ -138,12 +163,15 @@ namespace BlockEscape.Game
                 var below = j > 0 ? (cell, i, j - 1) : (cell.Neighbor(Direction.Down), i, 2);
                 var min = new Vector2(cell.X + PartEdge(i), cell.Y + PartEdge(j));
                 var max = new Vector2(cell.X + PartEdge(i + 1), cell.Y + PartEdge(j + 1));
-                AddRaised(transform, pair.Value.Name, min, max, !parts.ContainsKey(below), pair.Value.Color, DrawOrder.WallFront, DrawOrder.WallTop);
+                var (parent, name, color) = pair.Value;
+                AddRaised(parent, name, min, max, !parts.ContainsKey(below), color, DrawOrder.WallFront, DrawOrder.WallTop);
             }
+            foreach (var (color, root) in exitRoots)
+                _exits.Add((color, NewHighlight(root)));
         }
 
         /// <summary>Sets the parts of cell that face the neighboring tile: one band per axis it is offset on.</summary>
-        private static void AddFacing(Dictionary<(Cell, int, int), (string, Color)> parts, Cell cell, Cell tile, (string, Color) part)
+        private static void AddFacing(Dictionary<(Cell, int, int), (Transform, string, Color)> parts, Cell cell, Cell tile, (Transform, string, Color) part)
         {
             foreach (int i in Band(tile.X - cell.X))
                 foreach (int j in Band(tile.Y - cell.Y))
