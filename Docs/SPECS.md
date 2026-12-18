@@ -269,6 +269,8 @@ Progression counter must update consistently across all relevant gameplay events
 
 A remaining block after layer removal is still part of the puzzle and must eventually be removed to satisfy the win condition.
 
+Counting rule (implementation reading of the rules above): a unit is freed when the block or layer is out, at the end of its exit animation, not when it enters the exit. A layered block frees two units in total: its outer layer, then the remaining block.
+
 ### 3.12 Win Condition
 
 Player wins when all remaining blocks have been removed from the board.
