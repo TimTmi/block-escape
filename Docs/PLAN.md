@@ -156,7 +156,7 @@ Test gameplay rules, state transitions, and interactions independently of presen
 - [x] Implement timer UI.
 - [x] Implement first-move timer activation.
 - [x] Implement win/lose UI.
-- [ ] Implement restart.
+- [x] Implement restart.
 
 **Deliverable:** One complete playable level using fundamental gameplay mechanics.
 
