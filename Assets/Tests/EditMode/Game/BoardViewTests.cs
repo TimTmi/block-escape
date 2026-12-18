@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BlockEscape.Core;
 using NUnit.Framework;
+using TMPro;
 using UnityEditor;
 using UnityEngine;
 
@@ -160,28 +161,89 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
-        public void HighlightExits_LightensOnlyTheExitsOfThatColor_NullTurnsThemBack()
+        public void Sync_LightensOnlyTheExitsTheDraggedBlockCanUse_UntilDropped()
         {
-            var board = GridText.ParseBoard(new[] { "..", ".." });
-            var exits = new[]
-            {
-                new Exit(new Cell(0, 1), Direction.Up, 2, Red),
-                new Exit(new Cell(1, 0), Direction.Right, 1, Blue),
-            };
+            var puzzle = new Puzzle(new LevelDefinition(GridText.ParseBoard(new[] { "..", ".." }),
+                new[]
+                {
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)),
+                    new BlockDefinition(Blue, BlockShape.Rectangle(1, 1), new Cell(1, 0)),
+                },
+                new[]
+                {
+                    new Exit(new Cell(0, 1), Direction.Up, 2, Red),
+                    new Exit(new Cell(1, 0), Direction.Right, 1, Blue),
+                },
+                System.TimeSpan.FromMinutes(1)));
             var view = NewView(rowHeight: 0.5f, highlight: 0.5f);
-            view.Build(board, exits, Colors);
+            view.Build(puzzle.Board, puzzle.Exits, Colors);
             var wallColors = Quads("Wall").Select(face => face.color).ToList();
 
-            view.HighlightExits(Red, 0f);
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+            view.Sync(puzzle, 0f);
 
             Assert.That(Faces("Exit Up", "top").Select(top => top.color), Is.All.EqualTo(new Color(1f, 0.5f, 0.5f)));
             Assert.That(Faces("Exit Up", "front").Select(front => front.color), Is.All.EqualTo(Color.Lerp(Color.Lerp(Color.red, Color.black, 0.35f), Color.white, 0.5f)));
             Assert.That(Faces("Exit Right", "top").Select(top => top.color), Is.All.EqualTo(Color.blue));
             Assert.That(Quads("Wall").Select(face => face.color), Is.EqualTo(wallColors));
 
-            view.HighlightExits(null, 0f);
+            puzzle.EndDrag();
+            view.Sync(puzzle, 0f);
 
             Assert.That(Faces("Exit Up", "top").Select(top => top.color), Is.All.EqualTo(Color.red));
+        }
+
+        [Test]
+        public void Sync_ALockedExit_IsCoveredWithWhatItNeeds_ThenFadesToItsColorOnceUnlocked()
+        {
+            // Red leaves left; the blue exit on the right opens once it is out.
+            var puzzle = new Puzzle(new LevelDefinition(GridText.ParseBoard(new[] { "..." }),
+                new[]
+                {
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)),
+                    new BlockDefinition(Blue, BlockShape.Rectangle(1, 1), new Cell(2, 0)),
+                },
+                new[]
+                {
+                    new Exit(new Cell(0, 0), Direction.Left, 1, Red),
+                    new Exit(new Cell(2, 0), Direction.Right, 1, Blue, requiredUnits: 1),
+                },
+                System.TimeSpan.FromMinutes(1)));
+            var view = NewView(rowHeight: 0.5f);
+            view.Build(puzzle.Board, puzzle.Exits, Colors);
+            var lockColor = view.LockColor;
+
+            puzzle.BeginDrag(puzzle.Blocks[1]);
+            view.Sync(puzzle, 0f);
+
+            var own = Faces("Exit Right", "top").ToList();
+            var locked = Faces("Locked Exit Right", "top").ToList();
+            Assert.That(locked, Is.Not.Empty);
+            Assert.That(locked.Select(top => top.color), Is.All.EqualTo(lockColor), "its color hidden");
+            Assert.That(locked.Select(top => top.sortingOrder), Is.All.GreaterThan(own.Max(top => top.sortingOrder)), "drawn over the exit");
+            Assert.That(locked.Select(LocalRect), Is.EquivalentTo(own.Select(LocalRect)), "covers all of it");
+            Assert.That(own.Select(top => top.color), Is.All.EqualTo(Color.blue), "not lit for the blue block: it cannot leave there");
+            AssertRect(Union(locked.Select(LocalRect)), 3f, 0.2f, 3.3f, 0.7f);
+            var label = _root.GetComponentInChildren<TMP_Text>();
+            Assert.That(label.text, Is.EqualTo("1"));
+            Assert.That(label.transform.localPosition.x, Is.EqualTo(3.15f).Within(Tolerance), "in the middle of the wall band");
+
+            puzzle.EndDrag();
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+            puzzle.DragTo(new Position(-5 * Position.UnitsPerTile, 0));
+            puzzle.CompleteExit(puzzle.Blocks[0]);
+            view.Sync(puzzle, 0.2f); // Half the default 0.4 s fade.
+
+            var halfway = lockColor;
+            halfway.a = 0.5f;
+            Assert.That(locked.Select(top => top.color), Is.All.EqualTo(halfway), "fading from the lock color to the exit's under it");
+            Assert.That(label.alpha, Is.EqualTo(0.5f).Within(Tolerance));
+
+            view.Sync(puzzle, 0.2f);
+
+            Assert.That(Faces("Locked", "top"), Is.Empty);
+            Assert.That(_root.GetComponentInChildren<TMP_Text>(), Is.Null);
+            Assert.That(own.Select(top => top.color), Is.All.EqualTo(Color.blue));
         }
 
         [Test]

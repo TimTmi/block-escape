@@ -48,7 +48,7 @@ namespace BlockEscape.Core
 
         /// <summary>
         /// Freed units so far: one per block removed and one per outer layer removed, counted
-        /// when its exit animation completes. Locks and shutters open on this count.
+        /// when its exit animation completes. Locks (UnitsToUnlock) and shutters open on this count.
         /// </summary>
         public int FreedUnits { get; private set; }
 
@@ -64,12 +64,27 @@ namespace BlockEscape.Core
         /// <summary>Whether a block may occupy this tile: open and not covered by a parked block.</summary>
         public bool IsFree(Cell cell) => IsOpen(cell) && BlockAt(cell) == null;
 
-        /// <summary>Whether the player may pick this block up: only while playing. Later rules (locks) add their check here.</summary>
+        /// <summary>Whether the player may pick this block up: only while playing, and not while it is locked.</summary>
         public bool CanMove(Block block) =>
-            Status == PuzzleStatus.Playing && Owns(block) && block.State == BlockState.InPlay;
+            Status == PuzzleStatus.Playing && Owns(block) && block.State == BlockState.InPlay && UnitsToUnlock(block) == 0;
 
-        /// <summary>Whether a block may leave through an exit: their colors match. Later rules (locked exits) add their check here.</summary>
-        public bool CanExitThrough(Block block, Exit exit) => block.Color == exit.Color;
+        /// <summary>
+        /// Whether a block may leave through an exit: their colors match and the exit is not
+        /// locked. Any other exit is wall to the block.
+        /// </summary>
+        public bool CanExitThrough(Block block, Exit exit) => block.Color == exit.Color && UnitsToUnlock(exit) == 0;
+
+        /// <summary>
+        /// How many more units must be freed before a locked block can move; 0 once unlocked, and
+        /// for a block that never was locked. Freed units only grow, so unlocking is for good.
+        /// </summary>
+        public int UnitsToUnlock(Block block) => Math.Max(0, block.RequiredUnits - FreedUnits);
+
+        /// <summary>
+        /// How many more units must be freed before blocks can leave through a locked exit; 0 once
+        /// unlocked, and for an exit that never was locked.
+        /// </summary>
+        public int UnitsToUnlock(Exit exit) => Math.Max(0, exit.RequiredUnits - FreedUnits);
 
         /// <summary>
         /// Picks a block up; the first pick-up starts the timer. False, with no change, while

@@ -74,6 +74,24 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
+        public void RequiredUnits_LockTheBlockOrExit_AndLeftAtZeroNothing()
+        {
+            var level = NewLevel("..");
+            AddBlock(level, _red, "#", new Vector2Int(0, 0), requiredUnits: 1);
+            AddBlock(level, _blue, "#", new Vector2Int(1, 0));
+            AddExit(level, _red, new Vector2Int(0, 0), Direction.Up, 1);
+            AddExit(level, _blue, new Vector2Int(1, 0), Direction.Up, 1, requiredUnits: 1);
+
+            var definition = level.ToDefinition();
+
+            Assert.That(definition.Blocks[0].RequiredUnits, Is.EqualTo(1));
+            Assert.That(definition.Blocks[1].RequiredUnits, Is.Zero);
+            Assert.That(definition.Exits[0].RequiredUnits, Is.Zero);
+            Assert.That(definition.Exits[1].RequiredUnits, Is.EqualTo(1));
+            Assert.That(definition.Validate(), Is.Empty);
+        }
+
+        [Test]
         public void BoardText_FirstRowIsTop_WindowsLineEndsAndTrailingBlankLinesIgnored()
         {
             var level = NewLevel("..\r\n.#\r\n\r\n  \n");
@@ -156,7 +174,7 @@ namespace BlockEscape.Game.Tests
             return level;
         }
 
-        private static void AddBlock(LevelAsset level, BlockColor color, string shape, Vector2Int origin, BlockColor innerColor = null)
+        private static void AddBlock(LevelAsset level, BlockColor color, string shape, Vector2Int origin, BlockColor innerColor = null, int requiredUnits = 0)
         {
             Edit(level, so =>
             {
@@ -165,10 +183,11 @@ namespace BlockEscape.Game.Tests
                 entry.FindPropertyRelative("_innerColor").objectReferenceValue = innerColor;
                 entry.FindPropertyRelative("_shape").stringValue = shape;
                 entry.FindPropertyRelative("_origin").vector2IntValue = origin;
+                entry.FindPropertyRelative("_requiredUnits").intValue = requiredUnits;
             });
         }
 
-        private static void AddExit(LevelAsset level, BlockColor color, Vector2Int start, Direction side, int length)
+        private static void AddExit(LevelAsset level, BlockColor color, Vector2Int start, Direction side, int length, int requiredUnits = 0)
         {
             Edit(level, so =>
             {
@@ -177,6 +196,7 @@ namespace BlockEscape.Game.Tests
                 entry.FindPropertyRelative("_start").vector2IntValue = start;
                 entry.FindPropertyRelative("_side").enumValueIndex = (int)side;
                 entry.FindPropertyRelative("_length").intValue = length;
+                entry.FindPropertyRelative("_requiredUnits").intValue = requiredUnits;
             });
         }
 

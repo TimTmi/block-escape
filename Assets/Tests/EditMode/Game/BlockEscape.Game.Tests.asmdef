@@ -4,6 +4,7 @@
     "references": [
         "BlockEscape.Core",
         "BlockEscape.Game",
+        "Unity.TextMeshPro",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

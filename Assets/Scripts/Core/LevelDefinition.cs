@@ -99,7 +99,38 @@ namespace BlockEscape.Core
                     errors.Add($"Block {i} is {inner} inside, but no exit is {inner}.");
             }
 
+            // Not a solvability check either: only that every lock can open while it still matters.
+            // Blocks unlock in order of their locks, each adding its own units once unlocked; a
+            // block whose lock is beyond what the blocks unlocked before it free never moves.
+            int total = Blocks.Where(b => b != null).Sum(UnitsFreedBy);
+            int freed = 0;
+            foreach (int i in Enumerable.Range(0, Blocks.Count)
+                .Where(i => Blocks[i] != null)
+                .OrderBy(i => Blocks[i].RequiredUnits))
+            {
+                int required = Blocks[i].RequiredUnits;
+                if (required < 0)
+                    errors.Add($"Block {i} needs {required} freed units to unlock; it cannot be negative.");
+                else if (required > freed)
+                    errors.Add($"Block {i} unlocks at {required} freed units, but the blocks that can unlock before it free only {freed}.");
+                else
+                    freed += UnitsFreedBy(Blocks[i]);
+            }
+            for (int i = 0; i < Exits.Count; i++)
+            {
+                if (Exits[i] == null)
+                    continue;
+                int required = Exits[i].RequiredUnits;
+                if (required < 0)
+                    errors.Add($"Exit {i} needs {required} freed units to unlock; it cannot be negative.");
+                else if (required > 0 && required >= total)
+                    errors.Add($"Exit {i} unlocks at {required} freed units, but the level frees only {total}: nothing would be left to leave through it.");
+            }
+
             return errors;
         }
+
+        /// <summary>Freed units a block brings in all: one, plus one for an outer layer.</summary>
+        private static int UnitsFreedBy(BlockDefinition block) => block.InnerColor.HasValue ? 2 : 1;
     }
 }

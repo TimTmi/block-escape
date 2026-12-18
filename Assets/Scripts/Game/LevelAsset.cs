@@ -27,6 +27,9 @@ namespace BlockEscape.Game
 
             [Tooltip("Tile of the bottom-left corner of the shape's bounding box.")]
             [SerializeField] internal Vector2Int _origin;
+
+            [Tooltip("0 for a free block. Above 0, the block is locked, its color hidden, until this many units are freed (blocks or outer layers out).")]
+            [SerializeField, Min(0)] internal int _requiredUnits;
         }
 
         [Serializable]
@@ -41,6 +44,9 @@ namespace BlockEscape.Game
             [SerializeField] internal Direction _side;
 
             [SerializeField, Min(1)] internal int _length = 1;
+
+            [Tooltip("0 for an open exit. Above 0, the exit is locked, a wall to every block, until this many units are freed (blocks or outer layers out).")]
+            [SerializeField, Min(0)] internal int _requiredUnits;
         }
 
         [Tooltip("'.' is a playable tile, '#' or ' ' is not. The first row is the top.")]
@@ -68,14 +74,14 @@ namespace BlockEscape.Game
                 var shape = Read($"Block {i} shape", errors, () => GridText.ParseShape(Rows(entry._shape)));
                 if (shape != null)
                     blocks.Add(new BlockDefinition(IdOf(entry._color), shape, ToCell(entry._origin),
-                        entry._innerColor != null ? entry._innerColor.Id : (ColorId?)null));
+                        entry._innerColor != null ? entry._innerColor.Id : (ColorId?)null, entry._requiredUnits));
             }
 
             var exits = new List<Exit>();
             for (int i = 0; i < _exits.Length; i++)
             {
                 var entry = _exits[i];
-                var exit = Read($"Exit {i}", errors, () => new Exit(ToCell(entry._start), entry._side, entry._length, IdOf(entry._color)));
+                var exit = Read($"Exit {i}", errors, () => new Exit(ToCell(entry._start), entry._side, entry._length, IdOf(entry._color), entry._requiredUnits));
                 if (exit != null)
                     exits.Add(exit);
             }
