@@ -177,8 +177,10 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
   - A block or exit in the level data may name the freed units it needs (`RequiredUnits`, 0 = not locked). The core gates them through `CanMove` and `CanExitThrough`, and `Puzzle.UnitsToUnlock` says how many units are still missing. A locked block or exit is drawn under a gray cover showing that number, which fades into the piece's own color once it opens (`LockCover`). Test level `LocksTest`.
 - [x] Implement shutters and hidden board regions.
   - A level may list shutters: a text grid of covered tiles at an origin, and the freed units it opens at. While closed (`Puzzle.UnitsToOpen` above 0), its tiles are not open ground for blocks and the blocks under it cannot move (`Puzzle.IsHidden`). Drawn as drifting fog with that number over the tiles, hiding their blocks, which clears once open. Test level `ShuttersTest`.
-- [ ] Connect locks and shutters to freed-unit progression.
-- [ ] Test interactions between progression-dependent systems.
+- [x] Connect locks and shutters to freed-unit progression.
+  - Done as part of the two items above: `UnitsToUnlock` and `UnitsToOpen` are read off `FreedUnits` on every query, and the lock covers and fog read them every frame, so nothing caches an opened state.
+- [x] Test interactions between progression-dependent systems.
+  - `ProgressionInteractionTests`: one unit opening a shutter and locks together, a chain where each unit freed opens the way to the next until the level is won, a revealed block waiting for its locked exit, a shutter or exit opening while a block is held against it, a peeled layer opening what it counts, restart resetting all of it, and a lock that only a block hidden behind it could open, rejected.
 
 #### 3.2 Consumables (deferred)
 
