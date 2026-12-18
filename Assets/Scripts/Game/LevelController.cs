@@ -1,7 +1,6 @@
 using System;
 using BlockEscape.Core;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace BlockEscape.Game
 {
@@ -9,17 +8,16 @@ namespace BlockEscape.Game
     /// Runs one level: builds the core Puzzle from the level asset, sets up the views that
     /// draw it and the input that drags its blocks, and moves the core's time forward every
     /// frame. Restart builds it all again from the asset. An invalid level throws
-    /// InvalidLevelException listing every error.
+    /// InvalidLevelException listing every error. Which level to play, and when, is up to
+    /// GameFlow (the menus); nothing runs until Play.
     /// </summary>
     public sealed class LevelController : MonoBehaviour
     {
-        [SerializeField] private LevelAsset _level;
         [SerializeField] private BoardView _boardView;
         [SerializeField] private BlocksView _blocksView;
         [SerializeField] private DragInput _dragInput;
         [SerializeField] private TimerView _timerView;
         [SerializeField] private ResultView _resultView;
-        [SerializeField] private Button _restartButton;
         [SerializeField] private Camera _camera;
 
         [Tooltip("HUD strip along the top of the screen (screen space overlay); the board is fitted below it.")]
@@ -28,16 +26,38 @@ namespace BlockEscape.Game
         [Tooltip("Free space kept around the board, in tiles.")]
         [SerializeField, Min(0f)] private float _margin = 1f;
 
+        private LevelAsset _level;
+
+        /// <summary>The level being played, or null when none is (before Play, after Stop).</summary>
         public Puzzle Puzzle { get; private set; }
 
-        private void Awake() => _restartButton.onClick.AddListener(Restart);
+        /// <summary>Shows the board and starts the level from the beginning.</summary>
+        public void Play(LevelAsset level)
+        {
+            _level = level;
+            _boardView.gameObject.SetActive(true);
+            _blocksView.gameObject.SetActive(true);
+            Restart();
+        }
 
-        private void Start() => Restart();
+        /// <summary>
+        /// Drops the attempt (for the menus): the board is hidden, input and time stop, and
+        /// the result panel closes.
+        /// </summary>
+        public void Stop()
+        {
+            Puzzle = null;
+            _dragInput.Bind(null, null, null);
+            _resultView.Bind(null);
+            _boardView.gameObject.SetActive(false);
+            _blocksView.gameObject.SetActive(false);
+        }
 
         /// <summary>
         /// Starts the level from the beginning: a new Puzzle from the level asset (blocks,
         /// exits and timer as the level defines them, timer not yet started) and every view
-        /// rebuilt for it, so nothing of the previous attempt carries over.
+        /// rebuilt for it, so nothing of the previous attempt carries over. Also how a level is
+        /// replayed. Needs a level from Play.
         /// </summary>
         public void Restart()
         {

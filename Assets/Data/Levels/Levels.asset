@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b9979c2d027aa72c382740035794db46, type: 3}
+  m_Name: Levels
+  m_EditorClassIdentifier: BlockEscape.Game::BlockEscape.Game.LevelList
+  _levels:
+  - {fileID: 11400000, guid: fb331b466bb2bf3148dd9fa573580c96, type: 2}
+  - {fileID: 11400000, guid: 7d3680ea87230214582ce6dda7170801, type: 2}
+  - {fileID: 11400000, guid: 8488ac800df5048df9b2a1fc9f70d540, type: 2}
+  - {fileID: 11400000, guid: 65c65ea1adb87bd669a8c1882958c7d3, type: 2}
+  - {fileID: 11400000, guid: 19d52e6ca633322e2ab7fab5ec2beec2, type: 2}
