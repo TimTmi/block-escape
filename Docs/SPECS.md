@@ -184,6 +184,14 @@ Lock rules (implementation reading of the rules above):
 
 Shutter positions and unlocking thresholds must be configurable through level data.
 
+Shutter rules (implementation reading of the rules above):
+
+- A shutter covers a set of playable tiles and opens at a freed-unit count (§3.11), at least 1; the count only grows, so an opened shutter stays open.
+- While closed, its tiles obstruct blocks like walls, including a block's way out through an exit. The blocks under it cannot be picked up (picking one up does nothing and does not start the timer) and are not drawn; a press on the shutter picks up nothing, not even the block whose front it covers.
+- A closed shutter is drawn as dense fog over its tiles, slowly drifting, showing how many more units it needs. Once it opens, the fog clears, revealing the tiles and blocks under it. Fog is a presentation choice for the shutter's cover, not observed.
+- A block under a shutter may also be locked (§3.6): it moves once both have opened.
+- Level validation: a shutter covers only playable tiles and no other shutter's; a block lies wholly under one shutter or under none; a shutter opens below the level's total units; the lock check of §3.6 takes a hidden block's lock as at least its shutter's. This is not a solvability check.
+
 ### 3.8 Timer
 
 **Timer is part of core gameplay.**

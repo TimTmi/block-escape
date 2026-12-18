@@ -175,7 +175,8 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
   - `Puzzle.FreedUnits` counts one unit each time `CompleteExit` runs: a block removed or an outer layer peeled, once its exit animation ends. Core only: locks and shutters will show what they still need.
 - [x] Implement locked blocks and exits.
   - A block or exit in the level data may name the freed units it needs (`RequiredUnits`, 0 = not locked). The core gates them through `CanMove` and `CanExitThrough`, and `Puzzle.UnitsToUnlock` says how many units are still missing. A locked block or exit is drawn under a gray cover showing that number, which fades into the piece's own color once it opens (`LockCover`). Test level `LocksTest`.
-- [ ] Implement shutters and hidden board regions.
+- [x] Implement shutters and hidden board regions.
+  - A level may list shutters: a text grid of covered tiles at an origin, and the freed units it opens at. While closed (`Puzzle.UnitsToOpen` above 0), its tiles are not open ground for blocks and the blocks under it cannot move (`Puzzle.IsHidden`). Drawn as drifting fog with that number over the tiles, hiding their blocks, which clears once open. Test level `ShuttersTest`.
 - [ ] Connect locks and shutters to freed-unit progression.
 - [ ] Test interactions between progression-dependent systems.
 
