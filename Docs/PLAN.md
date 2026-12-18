@@ -173,7 +173,8 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
   - A level block may name an inner color. The layer leaves like a block (`Exiting`, exit animation); when it is out, `CompleteExit` turns the block into a single-layer block of the inner color in place instead of removing it. Drawn as the outer layer with the inner color in the middle of its top; only the layer slides out.
 - [x] Implement freed-unit progression tracking.
   - `Puzzle.FreedUnits` counts one unit each time `CompleteExit` runs: a block removed or an outer layer peeled, once its exit animation ends. Core only: locks and shutters will show what they still need.
-- [ ] Implement locked blocks and exits.
+- [x] Implement locked blocks and exits.
+  - A block or exit in the level data may name the freed units it needs (`RequiredUnits`, 0 = not locked). The core gates them through `CanMove` and `CanExitThrough`, and `Puzzle.UnitsToUnlock` says how many units are still missing. A locked block or exit is drawn under a gray cover showing that number, which fades into the piece's own color once it opens (`LockCover`). Test level `LocksTest`.
 - [ ] Implement shutters and hidden board regions.
 - [ ] Connect locks and shutters to freed-unit progression.
 - [ ] Test interactions between progression-dependent systems.

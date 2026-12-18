@@ -6,11 +6,12 @@ namespace BlockEscape.Core
     /// <summary>
     /// An opening along a straight run of board-edge tile sides. Side is the direction a
     /// block leaves through. The run starts at Start and extends along +x for Up/Down
-    /// exits and along +y for Left/Right exits.
+    /// exits and along +y for Left/Right exits. A locked exit (RequiredUnits above 0) acts as
+    /// wall until that many units are freed.
     /// </summary>
     public sealed class Exit
     {
-        public Exit(Cell start, Direction side, int length, ColorId color)
+        public Exit(Cell start, Direction side, int length, ColorId color, int requiredUnits = 0)
         {
             if (length < 1)
                 throw new ArgumentOutOfRangeException(nameof(length), "Exit length must be at least 1.");
@@ -18,12 +19,16 @@ namespace BlockEscape.Core
             Side = side;
             Length = length;
             Color = color;
+            RequiredUnits = requiredUnits;
         }
 
         public Cell Start { get; }
         public Direction Side { get; }
         public int Length { get; }
         public ColorId Color { get; }
+
+        /// <summary>Freed units needed before blocks can leave through it; 0 for an exit that is never locked.</summary>
+        public int RequiredUnits { get; }
 
         /// <summary>The tiles whose Side edge forms the opening.</summary>
         public IEnumerable<Cell> Cells

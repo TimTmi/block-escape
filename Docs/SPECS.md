@@ -160,6 +160,14 @@ Rules:
 - Removing a complete block contributes one freed unit.
 - No other unlocking conditions are required.
 
+Lock rules (implementation reading of the rules above):
+
+- A lock's number is the freed-unit count (§3.11) it opens at; the count only grows, so an opened lock stays open. A lock of 0 means not locked.
+- A locked block stays parked: it covers its tiles and obstructs other blocks like any parked block. Picking it up does nothing and does not start the timer.
+- A locked exit acts as a wall for every block, including the snap of a block pushed beside it (§3.4).
+- Each lock shows how many more units it needs. A locked block or exit is drawn under a gray cover that hides its colors, a block's inner layer included. Once it opens, the cover fades out, so the piece turns from gray to its own color.
+- Level validation: a lock cannot be negative; every locked block must be able to unlock: taken in order of their locks, each block's lock cannot exceed the units freed by the blocks that unlock before it; an exit's lock must be below the level's total units, or nothing is left to leave through it. This is not a solvability check.
+
 ### 3.7 Shutters
 
 **Shutters conceal board regions and reveal them after progression requirements are met.**

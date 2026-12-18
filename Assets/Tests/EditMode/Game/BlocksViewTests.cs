@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using BlockEscape.Core;
 using NUnit.Framework;
+using TMPro;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -404,6 +405,51 @@ namespace BlockEscape.Game.Tests
             Assert.That(block.State, Is.EqualTo(BlockState.Removed));
             Assert.That(blockView.gameObject.activeSelf, Is.False);
             Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Won));
+        }
+
+        [Test]
+        public void Sync_ALockedBlock_IsCoveredWithWhatItNeeds_ThenFadesToItsColorOnceUnlocked()
+        {
+            // Blue leaves left; the red block on its right is locked until then.
+            var colors = new Dictionary<ColorId, Color> { { Red, Color.red }, { Blue, Color.blue } };
+            var puzzle = new Puzzle(new LevelDefinition(GridText.ParseBoard(new[] { ".." }),
+                new[]
+                {
+                    new BlockDefinition(Blue, BlockShape.Rectangle(1, 1), new Cell(0, 0)),
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(1, 0), requiredUnits: 1),
+                },
+                new[] { new Exit(new Cell(0, 0), Direction.Left, 1, Blue), new Exit(new Cell(1, 0), Direction.Right, 1, Red) },
+                TimeSpan.FromMinutes(1)));
+            _board.Build(puzzle.Board, puzzle.Exits, colors);
+            var view = _blocksRoot.AddComponent<BlocksView>();
+            view.Build(puzzle, _board, colors);
+            var redView = _blocksRoot.transform.GetChild(1);
+            var cover = redView.Find("Lock");
+
+            view.Sync(0f);
+
+            Assert.That(cover.gameObject.activeSelf, Is.True);
+            var coverTops = cover.GetComponentsInChildren<SpriteRenderer>().Where(face => face.name.EndsWith(" top")).ToList();
+            var blockTops = redView.GetComponentsInChildren<SpriteRenderer>().Where(face => face.name.EndsWith(" top")).Except(coverTops).ToList();
+            Assert.That(coverTops.Select(top => top.color), Is.All.EqualTo(_board.LockColor));
+            Assert.That(coverTops.Select(top => top.sortingOrder), Is.All.GreaterThan(blockTops.Max(top => top.sortingOrder)), "drawn over the block");
+            Assert.That(coverTops.Select(WorldRect), Is.EquivalentTo(blockTops.Select(WorldRect)), "hides all of it");
+            var label = cover.GetComponentInChildren<TMP_Text>();
+            Assert.That(label.text, Is.EqualTo("1"));
+            Assert.That((Vector2)label.transform.localPosition, Is.EqualTo(new Vector2(0.5f, 0.5f)), "middle of its top: half a tile across, half a row up, raised 0.25");
+
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+            puzzle.DragTo(new Position(-5 * Position.UnitsPerTile, 0));
+            puzzle.CompleteExit(puzzle.Blocks[0]);
+            view.Sync(0.2f); // Half the default 0.4 s fade.
+
+            Assert.That(cover.gameObject.activeSelf, Is.True);
+            Assert.That(coverTops.Select(top => top.color.a), Is.All.EqualTo(0.5f).Within(Tolerance), "fading from the lock color to the block's under it");
+
+            view.Sync(0.2f);
+
+            Assert.That(cover.gameObject.activeSelf, Is.False);
+            Assert.That(puzzle.BeginDrag(puzzle.Blocks[1]), Is.True);
         }
 
         private List<SpriteRenderer> BoardFaces(string piece, string face) =>

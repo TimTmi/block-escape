@@ -11,6 +11,7 @@ namespace BlockEscape.Core
             Color = definition.Color;
             InnerColor = definition.InnerColor;
             Shape = definition.Shape;
+            RequiredUnits = definition.RequiredUnits;
             Position = Position.FromCell(definition.Origin);
         }
 
@@ -26,6 +27,10 @@ namespace BlockEscape.Core
         public bool IsLayered => InnerColor.HasValue;
 
         public BlockShape Shape { get; }
+
+        /// <summary>Freed units needed before the block can move; 0 for a block that is never locked.</summary>
+        public int RequiredUnits { get; }
+
         public Position Position { get; internal set; }
         public BlockState State { get; internal set; }
 

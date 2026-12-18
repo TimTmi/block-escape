@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
 using BlockEscape.Core;
+using TMPro;
 using UnityEngine;
 
 namespace BlockEscape.Game
 {
     /// <summary>
     /// Draws the static board: playable tiles, a raised wall rim along the boundary, inner walls
-    /// as solid raised pieces, and each exit as a raised stretch of wall in its color. Board space: a tile is one world unit
+    /// as solid raised pieces, and each exit as a raised stretch of wall in its color (while
+    /// locked, under a cover in the lock color with the units it still needs). Board space: a tile is one world unit
     /// wide and _rowHeight units tall, which reads as a board tilted away from the camera while
     /// the view stays flat 2D. Tile (x, y) covers local (x, y * _rowHeight) to
     /// (x + 1, (y + 1) * _rowHeight); every conversion between board and world goes through
@@ -21,6 +23,15 @@ namespace BlockEscape.Game
         [SerializeField] private Color _tileColor = new Color(0.23f, 0.26f, 0.34f);
         [SerializeField] private Color _alternateTileColor = new Color(0.20f, 0.23f, 0.31f);
         [SerializeField] private Color _wallColor = new Color(0.45f, 0.49f, 0.58f);
+
+        [Tooltip("The cover of locked blocks and exits.")]
+        [SerializeField] private Color _lockColor = new Color(0.72f, 0.74f, 0.8f);
+
+        [Tooltip("The number on a lock: how many units it still needs.")]
+        [SerializeField] private Color _labelColor = new Color(0.12f, 0.13f, 0.17f);
+
+        [Tooltip("Seconds an opened lock takes to turn from the lock color to the piece's own. 0 switches at once.")]
+        [SerializeField, Min(0f)] private float _unlockFade = 0.4f;
 
         [Tooltip("Height of a tile row relative to its width: 1 is straight top-down, lower tilts the board away.")]
         [SerializeField, Range(0.5f, 1f)] private float _rowHeight = 0.8f;
@@ -37,7 +48,9 @@ namespace BlockEscape.Game
         [Tooltip("How a highlighted piece (the picked-up block, the exits of its color) is drawn lighter.")]
         [SerializeField] private HighlightStyle _highlight = new HighlightStyle { Amount = 0.45f, PulseDepth = 0.6f, PulsePeriod = 0.9f, Fade = 0.15f };
 
-        private readonly List<(ColorId Color, Highlight Highlight)> _exits = new List<(ColorId, Highlight)>();
+        /// <summary>Each exit with its highlight and, for a locked exit, its cover (null otherwise).</summary>
+        private readonly List<(Exit Exit, Highlight Highlight, LockCover Cover)> _exits =
+            new List<(Exit, Highlight, LockCover)>();
 
         /// <summary>The area the tiles cover, in local space; walls lie outside it. Set by Build.</summary>
         public Bounds LocalBounds { get; private set; }
@@ -74,13 +87,45 @@ namespace BlockEscape.Game
         public Highlight NewHighlight(Transform root) => new Highlight(root, _highlight);
 
         /// <summary>
-        /// Moves the exit highlights elapsed seconds on: towards lit for the exits of a color,
-        /// towards normal for the others (all of them when color is null).
+        /// Shows each exit as the puzzle has it now, elapsed seconds after the last call: a locked
+        /// exit covered with the units it still needs, an opened one's cover fading out. The
+        /// highlights move on towards lit for the exits the dragged block can leave through,
+        /// towards normal for the others (all of them when no block is dragged).
         /// </summary>
-        public void HighlightExits(ColorId? color, float elapsed)
+        public void Sync(Puzzle puzzle, float elapsed)
         {
-            foreach (var (exitColor, highlight) in _exits)
-                highlight.Step(color.HasValue && exitColor.Equals(color.Value), elapsed);
+            var dragged = puzzle.DraggedBlock;
+            foreach (var (exit, highlight, cover) in _exits)
+            {
+                highlight.Step(dragged != null && puzzle.CanExitThrough(dragged, exit), elapsed);
+                cover?.Step(puzzle.UnitsToUnlock(exit), elapsed);
+            }
+        }
+
+        /// <summary>The cover on a lock, made of the faces under root and a label, fading out at the shared unlock speed.</summary>
+        public LockCover NewLockCover(GameObject root, TMP_Text label) => new LockCover(root, label, _unlockFade);
+
+        /// <summary>The color of the cover on locked blocks and exits.</summary>
+        public Color LockColor => _lockColor;
+
+        /// <summary>
+        /// A number lying flat on the raised top faces, centered on a board point (in tiles,
+        /// relative to parent), size tiles tall. Not set: the caller writes it.
+        /// </summary>
+        public TMP_Text AddLabel(Transform parent, string name, Vector2 center, float size)
+        {
+            var label = new GameObject(name).AddComponent<TextMeshPro>();
+            label.transform.SetParent(parent, false);
+            label.transform.localPosition = ToLocal(center) + new Vector3(0f, _height, 0f);
+            label.rectTransform.sizeDelta = new Vector2(1f, size);
+            // A TextMeshPro font size of 10 is about one world unit tall.
+            label.fontSize = size * 10f;
+            label.fontStyle = FontStyles.Bold;
+            label.alignment = TextAlignmentOptions.Center;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            label.color = _labelColor;
+            label.sortingOrder = (int)DrawOrder.Label;
+            return label;
         }
 
         /// <summary>How far walls and exits reach out from the board edge, in tiles.</summary>
@@ -157,7 +202,9 @@ namespace BlockEscape.Game
         /// are wall, so any outline gets a closed rim. An inner wall (a non-playable tile the
         /// board closes in, see InnerWalls) is wall in every part, so it stands as a solid
         /// piece. An exit recolors the parts across its opening, on an inner wall too. A part shows its front face only when no part lies right below it. Each
-        /// exit's parts are grouped under one object, so HighlightExits can light it up.
+        /// exit's parts are grouped under one object, so Sync can light it up. A locked exit gets
+        /// a cover: a second set of the same parts in the lock color, drawn over the first, with
+        /// a label in the middle of its run.
         /// </summary>
         private void BuildWalls(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
         {
@@ -173,15 +220,24 @@ namespace BlockEscape.Game
                 for (int i = 0; i < 3; i++)
                     for (int j = 0; j < 3; j++)
                         parts[(cell, i, j)] = (transform, $"Wall {cell}", _wallColor);
-            var exitRoots = new List<(ColorId, Transform)>();
+            var exitViews = new List<(Exit Exit, Transform Root, Transform Cover, TMP_Text Label)>();
             foreach (var exit in exits)
             {
                 var root = new GameObject($"Exit {exit.Side} {exit.Start}").transform;
                 root.SetParent(transform, false);
-                exitRoots.Add((exit.Color, root));
                 foreach (var tile in exit.Cells)
                     AddFacing(parts, tile.Neighbor(exit.Side), tile, (root, root.name, colors[exit.Color]));
+                Transform cover = null;
+                TMP_Text label = null;
+                if (exit.RequiredUnits > 0)
+                {
+                    cover = new GameObject($"Locked exit {exit.Side} {exit.Start}").transform;
+                    cover.SetParent(transform, false);
+                    label = AddLabel(cover, "Label", ExitMiddle(exit), _wallThickness);
+                }
+                exitViews.Add((exit, root, cover, label));
             }
+            var covers = exitViews.Where(view => view.Cover != null).ToDictionary(view => view.Root, view => view.Cover);
 
             foreach (var pair in parts)
             {
@@ -191,9 +247,21 @@ namespace BlockEscape.Game
                 var max = new Vector2(cell.X + PartEdge(i + 1), cell.Y + PartEdge(j + 1));
                 var (parent, name, color) = pair.Value;
                 AddRaised(parent, name, min, max, !parts.ContainsKey(below), color, DrawOrder.WallFront, DrawOrder.WallTop);
+                if (covers.TryGetValue(parent, out var cover))
+                    AddRaised(cover, $"Locked {name}", min, max, !parts.ContainsKey(below), _lockColor, DrawOrder.ExitLockFront, DrawOrder.ExitLockTop);
             }
-            foreach (var (color, root) in exitRoots)
-                _exits.Add((color, NewHighlight(root)));
+            foreach (var (exit, root, cover, label) in exitViews)
+                _exits.Add((exit, NewHighlight(root), cover != null ? NewLockCover(cover.gameObject, label) : null));
+        }
+
+        /// <summary>The middle of an exit's wall band, in tiles: halfway along its run, halfway across the wall.</summary>
+        private Vector2 ExitMiddle(Exit exit)
+        {
+            bool alongX = exit.Side == Direction.Up || exit.Side == Direction.Down;
+            var step = new Cell(0, 0).Neighbor(exit.Side);
+            var opening = new Vector2(exit.Start.X + 0.5f, exit.Start.Y + 0.5f)
+                + (alongX ? new Vector2((exit.Length - 1) / 2f, 0f) : new Vector2(0f, (exit.Length - 1) / 2f));
+            return opening + new Vector2(step.X, step.Y) * (0.5f + _wallThickness / 2f);
         }
 
         /// <summary>Sets the parts of cell that face the neighboring tile: one band per axis it is offset on.</summary>

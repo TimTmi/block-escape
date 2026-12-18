@@ -24,7 +24,10 @@ namespace BlockEscape.Game
     /// over its inner block, which stays hidden until the layer leaves. Then only the layer
     /// slides out, the way a whole block would, while the inner block stays and settles flush
     /// against the exit; once the layer is out, the core makes the block a plain block of the
-    /// inner color. Every set of faces a view moves sits at its origin, unrotated and unscaled.
+    /// inner color. A locked block is drawn under a cover in the lock color, hiding its colors,
+    /// with the units it still needs on top; once the core unlocks it, the cover fades out, so
+    /// the block turns from the lock color to its own. Every set
+    /// of faces a view moves sits at its origin, unrotated and unscaled.
     /// </summary>
     public sealed class BlocksView : MonoBehaviour
     {
@@ -37,12 +40,22 @@ namespace BlockEscape.Game
         [Tooltip("How wide a layered block's outer layer shows around the inner color in the middle of its top, in tile widths.")]
         [SerializeField, Range(0.1f, 0.4f)] private float _layerRim = 0.25f;
 
+        /// <summary>Every block's view, in block order.</summary>
+        private readonly List<Piece> _views = new List<Piece>();
+
         /// <summary>
-        /// Each block's view and highlight; for a layered block also its outer layer and the inner
-        /// block under it (both null otherwise).
+        /// A block's view and highlight; for a layered block also its outer layer and the inner
+        /// block under it, for a locked one its cover (each null otherwise).
         /// </summary>
-        private readonly List<(Block Block, Transform View, Highlight Highlight, Transform Layer, GameObject Inner)> _views =
-            new List<(Block, Transform, Highlight, Transform, GameObject)>();
+        private sealed class Piece
+        {
+            public Block Block;
+            public Transform View;
+            public Highlight Highlight;
+            public Transform Layer;
+            public GameObject Inner;
+            public LockCover Cover;
+        }
 
         /// <summary>
         /// Blocks (or outer layers) sliding out: where the slide ends, in tiles, and the faces of
@@ -82,7 +95,22 @@ namespace BlockEscape.Game
                 {
                     BuildFaces(view, block.Shape, colors[block.Color], BodyInsetTiles, true, DrawOrder.BlockFront, DrawOrder.BlockTop);
                 }
-                _views.Add((block, view, board.NewHighlight(view), layer, inner != null ? inner.gameObject : null));
+                var piece = new Piece
+                {
+                    Block = block,
+                    View = view,
+                    Highlight = board.NewHighlight(view),
+                    Layer = layer,
+                    Inner = inner != null ? inner.gameObject : null,
+                };
+                if (block.RequiredUnits > 0)
+                {
+                    // Made after the highlight, which then leaves the cover alone: a locked block is never picked up.
+                    var cover = Child(view, "Lock");
+                    BuildFaces(cover, block.Shape, board.LockColor, BodyInsetTiles, true, DrawOrder.LockFront, DrawOrder.LockTop);
+                    piece.Cover = board.NewLockCover(cover.gameObject, board.AddLabel(cover, "Label", LabelSpot(block.Shape), LabelSize));
+                }
+                _views.Add(piece);
             }
             Sync(float.PositiveInfinity);
         }
@@ -102,17 +130,20 @@ namespace BlockEscape.Game
         /// once past its exit, is removed from the core; a layered one's outer layer does so in its
         /// place, while the block eases flush. Removed blocks are hidden. The highlights
         /// move on too: towards lit for the dragged block and the exits of its color, towards
-        /// normal for every other. Does nothing before Build.
+        /// normal for every other. Locks show what they still need, and fade out once open. Does nothing
+        /// before Build.
         /// </summary>
         public void Sync(float elapsed)
         {
             if (_puzzle == null) return; // Not built: the level failed to load, keep its error readable.
             float ease = 1f - Mathf.Exp(-_snapSharpness * elapsed);
             var dragged = _puzzle.DraggedBlock;
-            _board.HighlightExits(dragged?.Color, elapsed);
-            foreach (var (block, view, highlight, layer, inner) in _views)
+            _board.Sync(_puzzle, elapsed);
+            foreach (var piece in _views)
             {
-                highlight.Step(block == dragged, elapsed);
+                var (block, view, layer, inner) = (piece.Block, piece.View, piece.Layer, piece.Inner);
+                piece.Highlight.Step(block == dragged, elapsed);
+                piece.Cover?.Step(_puzzle.UnitsToUnlock(block), elapsed);
                 if (block.State == BlockState.Exiting && block.IsLayered)
                 {
                     if (layer.parent == view)
@@ -126,6 +157,26 @@ namespace BlockEscape.Game
                     Follow(block, view, block == dragged, ease);
                 view.gameObject.SetActive(block.State != BlockState.Removed);
             }
+        }
+
+        /// <summary>How tall a lock's number is, in tiles.</summary>
+        private const float LabelSize = 0.5f;
+
+        /// <summary>
+        /// Where a lock's number goes, relative to the block origin, in tiles: the middle of a
+        /// rectangular block; for a shaped one, the middle of its cell nearest the middle of its
+        /// bounding box, so it lies on the block.
+        /// </summary>
+        private static Vector2 LabelSpot(BlockShape shape)
+        {
+            var cells = shape.Cells.ToList();
+            int minX = cells.Min(c => c.X), maxX = cells.Max(c => c.X);
+            int minY = cells.Min(c => c.Y), maxY = cells.Max(c => c.Y);
+            var middle = new Vector2((minX + maxX + 1) / 2f, (minY + maxY + 1) / 2f);
+            if (cells.Count == (maxX - minX + 1) * (maxY - minY + 1))
+                return middle;
+            var cell = cells.OrderBy(c => (new Vector2(c.X + 0.5f, c.Y + 0.5f) - middle).sqrMagnitude).First();
+            return new Vector2(cell.X + 0.5f, cell.Y + 0.5f);
         }
 
         /// <summary>
