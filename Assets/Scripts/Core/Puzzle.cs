@@ -46,6 +46,12 @@ namespace BlockEscape.Core
             : _blocks.All(block => block.State == BlockState.Removed) ? PuzzleStatus.Won
             : PuzzleStatus.Playing;
 
+        /// <summary>
+        /// Freed units so far: one per block removed and one per outer layer removed, counted
+        /// when its exit animation completes. Locks and shutters open on this count.
+        /// </summary>
+        public int FreedUnits { get; private set; }
+
         /// <summary>The block being dragged, or null. Only one block moves at a time.</summary>
         public Block DraggedBlock { get; private set; }
 
@@ -152,13 +158,15 @@ namespace BlockEscape.Core
         /// it stays where it is, covering its tiles, as a single-layer block of its inner color,
         /// back in play for the player to pick up again. Until then an Exiting block still
         /// covers its tiles. An animation that was already playing may still finish after the
-        /// level is lost. Throws, with no change, for any block that is not Exiting.
+        /// level is lost. Either way it frees one unit. Throws, with no change, for any block
+        /// that is not Exiting.
         /// </summary>
         public void CompleteExit(Block block)
         {
             if (!Owns(block) || block.State != BlockState.Exiting)
                 throw new InvalidOperationException($"{block?.ToString() ?? "null"} is not leaving through an exit.");
 
+            FreedUnits++;
             if (block.IsLayered)
             {
                 block.RemoveOuterLayer();
