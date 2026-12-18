@@ -25,36 +25,49 @@ MonoBehaviour:
     .....'
   _blocks:
   - _color: {fileID: 11400000, guid: 81cd79a00b891fd079a070e8e4ede250, type: 2}
+    _innerColor: {fileID: 0}
     _shape: '##
 
       ##'
     _origin: {x: 0, y: 0}
+    _requiredUnits: 0
   - _color: {fileID: 11400000, guid: 3c890b00b7aec31b28f1560957519128, type: 2}
+    _innerColor: {fileID: 0}
     _shape: '##'
     _origin: {x: 0, y: 3}
+    _requiredUnits: 0
   - _color: {fileID: 11400000, guid: 6897c5d1020e4ef0e8e9ea5a00ff8854, type: 2}
+    _innerColor: {fileID: 0}
     _shape: '#
 
       #'
     _origin: {x: 2, y: 1}
+    _requiredUnits: 0
   - _color: {fileID: 11400000, guid: 5083554da98c9b504a4e6b16744b5053, type: 2}
+    _innerColor: {fileID: 0}
     _shape: '#'
     _origin: {x: 4, y: 5}
+    _requiredUnits: 0
   _exits:
   - _color: {fileID: 11400000, guid: 81cd79a00b891fd079a070e8e4ede250, type: 2}
     _start: {x: 0, y: 5}
     _side: 0
     _length: 2
+    _requiredUnits: 0
   - _color: {fileID: 11400000, guid: 3c890b00b7aec31b28f1560957519128, type: 2}
     _start: {x: 0, y: 2}
     _side: 2
     _length: 2
+    _requiredUnits: 0
   - _color: {fileID: 11400000, guid: 6897c5d1020e4ef0e8e9ea5a00ff8854, type: 2}
     _start: {x: 2, y: 0}
     _side: 1
     _length: 1
+    _requiredUnits: 0
   - _color: {fileID: 11400000, guid: 5083554da98c9b504a4e6b16744b5053, type: 2}
     _start: {x: 4, y: 0}
     _side: 3
     _length: 1
-  _timeLimitSeconds: 90
+    _requiredUnits: 0
+  _shutters: []
+  _timeLimitSeconds: 130

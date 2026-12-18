@@ -222,16 +222,17 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 ### M4 — Five-Level Content
 
 - [ ] Optionally build a custom Inspector level editor (tile, block and exit painting, live validation) on the existing level asset format.
-- [ ] Design level 1.
-- [ ] Design level 2.
-- [ ] Design level 3.
-- [ ] Design level 4.
-- [ ] Design level 5.
-- [ ] Configure level-specific timer durations.
-- [ ] Configure locks and shutter thresholds.
-- [ ] Introduce mechanics progressively.
-- [ ] Validate level solvability.
-- [ ] Verify increasing difficulty.
+- [x] Design level 1.
+- [x] Design level 2.
+- [x] Design level 3.
+- [x] Design level 4.
+- [x] Design level 5.
+- [x] Configure level-specific timer durations.
+- [x] Configure locks and shutter thresholds.
+- [x] Introduce mechanics progressively.
+- [x] Validate level solvability.
+  - Each level solved by hand in Play mode (no solver tool).
+- [x] Verify increasing difficulty.
 - [ ] Implement level progression.
   - Level order from data: an ordered level list asset, so a new level is a new level asset added to the list, no code.
   - Session unlocks (SPECS §3.15): level 1 unlocked, a win unlocks the next level, kept in memory only and reset every launch.
