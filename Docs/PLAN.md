@@ -207,9 +207,9 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 
 - [x] Validate timer behavior during animations.
   - Gameplay animations are view-only, and `LevelController` passes every frame's time to `Puzzle.Advance`, so the timer runs through exit and layer animations, release snaps and lock or fog fades. It stops only once every block is removed or leaving for good, so a layer sliding out can still lose. Tests in `GameStateTests` and `LayeredBlockTests`; checked in Play mode.
-- [ ] Validate menu timer pausing.
+- [x] Validate menu timer pausing.
   - No in-level menu (SPECS §3.15): only check that the result panel and leaving for the menu never leave a timer running.
-  - Result panel part holds: it opens only in a terminal state, where `Puzzle.Advance` no longer moves the timer. Leaving for the menu is checked with the M4 menus.
+  - Result panel part holds: it opens only in a terminal state, where `Puzzle.Advance` no longer moves the timer. Leaving for the menu drops the attempt: `LevelController.Stop` clears the `Puzzle`, so nothing advances, and the next start is a new `Puzzle` with a full, unstarted timer (checked in Play mode).
 - [ ] Validate consumable and booster interactions.
 - [x] Validate terminal-state restrictions.
   - Won or lost: no block can be picked up and the timer holds; a block dragged at timeout is dropped and snapped; an exit animation already playing may finish and free its unit, which still opens locks and shutters, but nothing can be picked up and the level stays lost (also for a block left behind by a peeled layer). Tests in `GameStateTests`, `LayeredBlockTests`, `ProgressionInteractionTests`, `DragInputTests`.
@@ -233,14 +233,18 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 - [x] Validate level solvability.
   - Each level solved by hand in Play mode (no solver tool).
 - [x] Verify increasing difficulty.
-- [ ] Implement level progression.
+- [x] Implement level progression.
   - Level order from data: an ordered level list asset, so a new level is a new level asset added to the list, no code.
   - Session unlocks (SPECS §3.15): level 1 unlocked, a win unlocks the next level, kept in memory only and reset every launch.
-- [ ] Build the main menu.
-- [ ] Build the level selection screen (locked levels shown, not startable).
-- [ ] Add the in-level corner buttons: Restart and Back to menu (no pause menu).
-- [ ] Extend the result panel: Restart, Level selection, and Next level (only when a next level exists and is unlocked).
-- [ ] Implement replay.
+  - `LevelList` (`Assets/Data/Levels/Levels.asset`), `LevelUnlocks` (tests in `LevelUnlocksTests`, `LevelListTests`), `GameFlow` records the win.
+- [x] Build the main menu.
+- [x] Build the level selection screen (locked levels shown, not startable).
+  - One button per list entry, made at start from a template, so it follows the list.
+- [x] Add the in-level corner buttons: Restart and Levels (back to level selection; no pause menu).
+  - In the top bar, which the board is fitted below, so a press on them never reaches a block.
+- [x] Extend the result panel: Restart, Level selection, and Next level (only when a next level exists and is unlocked).
+- [x] Implement replay.
+  - Replay = starting a level again from its initial state: Restart (corner or result panel) or picking any unlocked level, won ones included, in level selection. All go through `LevelController.Restart` (new `Puzzle` from the asset).
 
 **Deliverable:** Five playable levels with increasing difficulty.
 
