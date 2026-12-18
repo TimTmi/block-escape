@@ -185,24 +185,56 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
-        public void AddExitMask_CoversWhatLiesPastTheExitsOuterEdge_TakenOnTheRaisedTops()
+        public void ExitCut_IsTheExitsOuterEdgeInWorldSpace_TakenOnTheRaisedTops()
         {
             // Rows 0.5 tall, walls 0.3 tiles thick, pieces raised 0.2: the edge is 0.3 tiles
             // past the opening, and moved up by the height wherever a block's top face crosses it.
-            var board = GridText.ParseBoard(new[] { "..", ".." });
+            _root.transform.position = new Vector3(1f, 2f, 0f);
             var view = NewView(rowHeight: 0.5f, wallThickness: 0.3f, height: 0.2f);
+
+            Assert.That(view.ExitCut(new Exit(new Cell(0, 1), Direction.Up, 2, Red)), Is.EqualTo(2f + 2.3f * 0.5f + 0.2f).Within(Tolerance));
+            Assert.That(view.ExitCut(new Exit(new Cell(0, 0), Direction.Down, 1, Red)), Is.EqualTo(2f - 0.3f * 0.5f + 0.2f).Within(Tolerance));
+            Assert.That(view.ExitCut(new Exit(new Cell(1, 0), Direction.Right, 2, Red)), Is.EqualTo(1f + 2.3f).Within(Tolerance));
+            Assert.That(view.ExitCut(new Exit(new Cell(0, 1), Direction.Left, 1, Red)), Is.EqualTo(1f - 0.3f).Within(Tolerance));
+        }
+
+        [Test]
+        public void Build_AnInnerWallStandsSolid_ANotchInTheOutlineStaysARim()
+        {
+            // (1, 1) is closed in by the board: an inner wall. (2, 3) opens onto the outside: a
+            // notch in the outline, rimmed like the rest of it.
+            var board = GridText.ParseBoard(new[] { "..#.", "....", ".#..", "...." });
+            var view = NewView(rowHeight: 1f, wallThickness: 0.25f, height: 0f);
+
             view.Build(board, new Exit[0], Colors);
 
-            var up = view.AddExitMask(new Exit(new Cell(0, 1), Direction.Up, 2, Red), 1f);
-            var down = view.AddExitMask(new Exit(new Cell(0, 0), Direction.Down, 1, Red), 1f);
-            var right = view.AddExitMask(new Exit(new Cell(1, 0), Direction.Right, 2, Red), 0.5f);
-            var left = view.AddExitMask(new Exit(new Cell(0, 1), Direction.Left, 1, Red), 0.5f);
+            var walls = Faces("Wall", "top").Select(LocalRect).ToList();
+            foreach (var tile in board.Tiles)
+                Assert.That(walls.Where(wall => wall.Overlaps(new Rect(tile.X, tile.Y, 1f, 1f))), Is.Empty, $"tile {tile}");
+            for (float x = 1.05f; x < 2f; x += 0.1f)
+                for (float y = 1.05f; y < 2f; y += 0.1f)
+                    Assert.That(walls.Any(wall => wall.Contains(new Vector2(x, y))), Is.True, $"inner wall point ({x}, {y})");
+            Assert.That(walls.Any(wall => wall.Contains(new Vector2(2.1f, 3.5f))), Is.True, "notch side");
+            Assert.That(walls.Any(wall => wall.Contains(new Vector2(2.5f, 3.5f))), Is.False, "notch middle");
 
-            Assert.That(up.transform.parent, Is.EqualTo(_root.transform));
-            AssertRect(LocalRect(up.transform), 0f, 2.3f * 0.5f + 0.2f, 2f, 3.3f * 0.5f + 0.2f);
-            AssertRect(LocalRect(down.transform), 0f, -1.3f * 0.5f, 1f, -0.3f * 0.5f + 0.2f);
-            AssertRect(LocalRect(right.transform), 2.3f, 0f, 2.8f, 2f * 0.5f + 0.2f);
-            AssertRect(LocalRect(left.transform), -0.8f, 0.5f, -0.3f, 2f * 0.5f + 0.2f);
+            // The inner wall stands on the tile below it, so only its bottom row shows a front.
+            var fronts = Faces("Wall (1, 1)", "front").Select(LocalRect).ToList();
+            Assert.That(fronts, Is.Not.Empty);
+            Assert.That(fronts.Select(front => front.yMin), Is.All.EqualTo(1f).Within(Tolerance));
+            AssertRect(Union(fronts), 1f, 1f, 2f, 1f);
+        }
+
+        [Test]
+        public void Build_AnExitOntoAnInnerWall_RecolorsOnlyTheBandAcrossItsOpening()
+        {
+            var board = GridText.ParseBoard(new[] { "...", ".#.", "..." });
+            var view = NewView(rowHeight: 1f, wallThickness: 0.25f, height: 0f);
+
+            view.Build(board, new[] { new Exit(new Cell(1, 0), Direction.Up, 1, Red) }, Colors);
+
+            AssertRect(Union(Faces("Exit Up", "top").Select(LocalRect)), 1f, 1f, 2f, 1.25f);
+            var walls = Faces("Wall (1, 1)", "top").Select(LocalRect).ToList();
+            AssertRect(Union(walls), 1f, 1.25f, 2f, 2f);
         }
 
         private IEnumerable<SpriteRenderer> Faces(string piece, string face) =>

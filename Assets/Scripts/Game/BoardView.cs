@@ -1,12 +1,13 @@
 using System.Collections.Generic;
+using System.Linq;
 using BlockEscape.Core;
 using UnityEngine;
 
 namespace BlockEscape.Game
 {
     /// <summary>
-    /// Draws the static board: playable tiles, a raised wall rim along the boundary, and each
-    /// exit as a raised stretch of that rim in its color. Board space: a tile is one world unit
+    /// Draws the static board: playable tiles, a raised wall rim along the boundary, inner walls
+    /// as solid raised pieces, and each exit as a raised stretch of wall in its color. Board space: a tile is one world unit
     /// wide and _rowHeight units tall, which reads as a board tilted away from the camera while
     /// the view stays flat 2D. Tile (x, y) covers local (x, y * _rowHeight) to
     /// (x + 1, (y + 1) * _rowHeight); every conversion between board and world goes through
@@ -86,32 +87,20 @@ namespace BlockEscape.Game
         public float WallThickness => _wallThickness;
 
         /// <summary>
-        /// A sprite mask over what lies past an exit, as drawn: across its opening, from its
-        /// outer edge to depth tiles further out. A block sliding out through the exit, drawn
-        /// only outside masks, disappears into the exit there. The edge is taken on the raised
-        /// top face, so a block leaving towards the camera vanishes behind the exit's top, not
-        /// over its front.
+        /// Where a block leaving through an exit disappears, as drawn: the exit's outer edge, in
+        /// world space (x for Left and Right exits, y for Up and Down). Taken on the raised top
+        /// face, so a block leaving towards the camera vanishes behind the exit's top, not over
+        /// its front.
         /// </summary>
-        public SpriteMask AddExitMask(Exit exit, float depth)
+        public float ExitCut(Exit exit)
         {
             bool alongX = exit.Side == Direction.Up || exit.Side == Direction.Down;
             bool outward = exit.Side == Direction.Up || exit.Side == Direction.Right;
             float edge = (alongX ? exit.Start.Y : exit.Start.X) + (outward ? 1f + _wallThickness : -_wallThickness);
-            float far = edge + (outward ? depth : -depth);
-            float from = alongX ? exit.Start.X : exit.Start.Y;
-            var min = new Vector2(from, Mathf.Min(edge, far));
-            var max = new Vector2(from + exit.Length, Mathf.Max(edge, far));
-            if (!alongX)
-            {
-                min = new Vector2(min.y, min.x);
-                max = new Vector2(max.y, max.x);
-            }
-            var lift = new Vector3(0f, _height, 0f);
-            var low = ToLocal(min) + (exit.Side == Direction.Up ? lift : Vector3.zero);
-            return SpriteQuad.CreateMask(transform, $"Exit mask {exit.Side} {exit.Start}", _tileSprite, low, ToLocal(max) + lift);
+            return alongX ? ToWorld(new Vector2(0f, edge)).y + _height : ToWorld(new Vector2(edge, 0f)).x;
         }
 
-        /// <summary>Creates the tiles, walls and exits, replacing whatever an earlier Build (or an exit mask) left.</summary>
+        /// <summary>Creates the tiles, walls and exits, replacing whatever an earlier Build left.</summary>
         public void Build(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
         {
             foreach (Transform child in transform)
@@ -165,8 +154,9 @@ namespace BlockEscape.Game
         /// <summary>
         /// Every non-playable tile next to the board (diagonals included) is split 3 x 3: bands
         /// _wallThickness wide along its sides and the middle. The parts facing a playable tile
-        /// are wall, so any outline gets a closed rim; an exit recolors the parts across its
-        /// opening. A part shows its front face only when no part lies right below it. Each
+        /// are wall, so any outline gets a closed rim. An inner wall (a non-playable tile the
+        /// board closes in, see InnerWalls) is wall in every part, so it stands as a solid
+        /// piece. An exit recolors the parts across its opening, on an inner wall too. A part shows its front face only when no part lies right below it. Each
         /// exit's parts are grouped under one object, so HighlightExits can light it up.
         /// </summary>
         private void BuildWalls(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
@@ -179,6 +169,10 @@ namespace BlockEscape.Game
                     if (!board.IsPlayable(cell))
                         AddFacing(parts, cell, tile, (transform, $"Wall {cell}", _wallColor));
                 }
+            foreach (var cell in InnerWalls(board))
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 3; j++)
+                        parts[(cell, i, j)] = (transform, $"Wall {cell}", _wallColor);
             var exitRoots = new List<(ColorId, Transform)>();
             foreach (var exit in exits)
             {
@@ -217,6 +211,54 @@ namespace BlockEscape.Game
         /// <summary>Offset of part edge k (0..3) inside its tile.</summary>
         private float PartEdge(int k) =>
             k == 0 ? 0f : k == 1 ? _wallThickness : k == 2 ? 1f - _wallThickness : 1f;
+
+        /// <summary>
+        /// The non-playable tiles the board closes in: those no side-to-side path of
+        /// non-playable tiles links to the outside of the board's bounding box. A non-playable
+        /// tile that does reach the outside is a notch in the outline, rimmed like the rest of it.
+        /// </summary>
+        private static HashSet<Cell> InnerWalls(Board board)
+        {
+            var inner = new HashSet<Cell>();
+            if (board.Tiles.Count == 0)
+                return inner;
+            int minX = board.Tiles.Min(t => t.X) - 1, maxX = board.Tiles.Max(t => t.X) + 1;
+            int minY = board.Tiles.Min(t => t.Y) - 1, maxY = board.Tiles.Max(t => t.Y) + 1;
+            bool InBox(Cell cell) => cell.X >= minX && cell.X <= maxX && cell.Y >= minY && cell.Y <= maxY;
+
+            // Flood the outside from the ring of cells around the tiles' bounds: none of them is playable.
+            var outside = new HashSet<Cell>();
+            var open = new Queue<Cell>();
+            for (int x = minX; x <= maxX; x++)
+                for (int y = minY; y <= maxY; y++)
+                    if (x == minX || x == maxX || y == minY || y == maxY)
+                    {
+                        var cell = new Cell(x, y);
+                        outside.Add(cell);
+                        open.Enqueue(cell);
+                    }
+            while (open.Count > 0)
+            {
+                var cell = open.Dequeue();
+                foreach (var side in Sides)
+                {
+                    var next = cell.Neighbor(side);
+                    if (InBox(next) && !board.IsPlayable(next) && outside.Add(next))
+                        open.Enqueue(next);
+                }
+            }
+
+            for (int x = minX; x <= maxX; x++)
+                for (int y = minY; y <= maxY; y++)
+                {
+                    var cell = new Cell(x, y);
+                    if (!board.IsPlayable(cell) && !outside.Contains(cell))
+                        inner.Add(cell);
+                }
+            return inner;
+        }
+
+        private static readonly Direction[] Sides = { Direction.Up, Direction.Down, Direction.Left, Direction.Right };
 
         private static IEnumerable<Cell> Neighborhood()
         {

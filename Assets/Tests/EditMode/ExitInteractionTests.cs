@@ -242,6 +242,29 @@ namespace BlockEscape.Core.Tests
         }
 
         [Test]
+        public void ExitOntoAnInnerWall_LeadsOut_EvenWithABlockPastTheWall()
+        {
+            // The opening is the top of (1, 0), onto the inner wall at (1, 1). Past the opening
+            // the way is open: blue standing beyond the wall does not stop red.
+            var board = new[]
+            {
+                "...",
+                ".#.",
+                "...",
+            };
+            var puzzle = Build(board, new[] { Square(Red, 1, 0), Square(Blue, 1, 2) },
+                new Exit(new Cell(1, 0), Direction.Up, 1, Red),
+                new Exit(new Cell(0, 0), Direction.Left, 1, Blue));
+            var red = puzzle.Blocks[0];
+            puzzle.BeginDrag(red);
+
+            puzzle.DragTo(At(1, 2));
+
+            Assert.That(red.State, Is.EqualTo(BlockState.Exiting));
+            Assert.That(red.Exit, Is.EqualTo(puzzle.Exits[0]));
+        }
+
+        [Test]
         public void ExitingBlock_CannotBePickedUpAndStillObstructs()
         {
             var puzzle = TopRedExit(Square(Red, 1, 1), Square(Blue, 0, 2));

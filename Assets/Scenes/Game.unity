@@ -636,7 +636,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5bbb905d6d3304fd180bfefe7fa669b9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: BlockEscape.Game::BlockEscape.Game.LevelController
-  _level: {fileID: 11400000, guid: a16f86862a2842e9db65508d3a4ef15e, type: 2}
+  _level: {fileID: 11400000, guid: 56c969e4659f8f5deaa091b8cac9d918, type: 2}
   _boardView: {fileID: 1265482642}
   _blocksView: {fileID: 1310467558}
   _dragInput: {fileID: 862103117}
