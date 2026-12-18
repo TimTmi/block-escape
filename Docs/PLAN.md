@@ -58,6 +58,7 @@ Responsibilities:
 - Consumable UI and targeting.
 - Booster selection UI.
 - Win/lose screens.
+- Main menu and level selection.
 - Level progression.
 - Replay controls.
 
@@ -206,6 +207,7 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 
 - [ ] Validate timer behavior during animations.
 - [ ] Validate menu timer pausing.
+  - No in-level menu (SPECS §3.15): only check that the result panel and leaving for the menu never leave a timer running.
 - [ ] Validate consumable and booster interactions.
 - [ ] Validate terminal-state restrictions.
 - [ ] Validate restart and inventory persistence.
@@ -227,6 +229,12 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 - [ ] Validate level solvability.
 - [ ] Verify increasing difficulty.
 - [ ] Implement level progression.
+  - Level order from data: an ordered level list asset, so a new level is a new level asset added to the list, no code.
+  - Session unlocks (SPECS §3.15): level 1 unlocked, a win unlocks the next level, kept in memory only and reset every launch.
+- [ ] Build the main menu.
+- [ ] Build the level selection screen (locked levels shown, not startable).
+- [ ] Add the in-level corner buttons: Restart and Back to menu (no pause menu).
+- [ ] Extend the result panel: Restart, Level selection, and Next level (only when a next level exists and is unlocked).
 - [ ] Implement replay.
 
 **Deliverable:** Five playable levels with increasing difficulty.
@@ -278,11 +286,12 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 - Locked exit unlocking.
 - Shutter unlocking.
 - Multiple progression thresholds.
+- Level unlocking across a launch (SPECS §3.15).
 
 **Timer**
 - First-move activation.
 - Timer advancement.
-- Menu pausing.
+- Menu pausing (core pause flag only; no in-level menu, SPECS §3.15).
 - Timer advancement during animations.
 - Timer expiration.
 - Freeze Time effect.

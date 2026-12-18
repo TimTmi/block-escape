@@ -36,6 +36,7 @@ The goal is to deliver five increasingly difficult, playable levels inspired by 
 - Win and lose conditions.
 - Five increasingly difficult levels.
 - Replay functionality.
+- Main menu and level selection (§3.15).
 - Data-driven level definitions.
 - Public playable build.
 - Public source repository.
@@ -202,7 +203,7 @@ Requirements:
 - Display remaining time to the player.
 - Timer starts when the player makes the first move.
 - Timer does not run before the first move.
-- Timer pauses while menus are open.
+- Timer pauses while menus are open. There is no in-level menu (§3.15): the result panel opens only in a terminal state, where the timer has already stopped, and leaving for the menu ends the attempt, so in practice nothing pauses the timer.
 - Timer continues during gameplay animations, including exit animations.
 - Trigger timeout behavior when time expires.
 - Integrate timeout with game state transitions.
@@ -333,6 +334,17 @@ Inventory behavior:
 - Selected boosters are consumed according to their usage rules.
 - Unused inventory remains available.
 
+### 3.15 Menus and Level Flow
+
+Menu flow is an implementation choice for this recreation, not observed.
+
+- **Main menu:** the game opens on it; it leads to level selection.
+- **Level selection:** one entry per level, in level order. A locked level is shown but cannot be started.
+- **Unlocking:** level 1 is always unlocked. Winning a level unlocks the next one. Unlocks last for the current launch only: nothing is saved, so every launch starts with only level 1 unlocked.
+- **In a level:** no pause menu. A corner shows two buttons: Restart (§3.14) and Back to menu (to the main menu; the attempt is dropped).
+- **Result panel** (win or lose): Restart, Level selection, and Next level. Next level appears only when a next level exists and is unlocked, whether by the win just now or by an earlier win in this launch (so it can appear after a loss too).
+- The level order comes from data, so adding a level stays a data-only change (§5.3).
+
 ## 4. Level Design
 
 Five playable levels are required.
@@ -448,7 +460,8 @@ Required test areas:
 - Lock conditions.
 - Shutter unlocking and revelation.
 - Timer activation.
-- Timer pausing in menus.
+- Timer pausing in menus (no in-level menu, §3.15: nothing to test beyond the core pause flag).
+- Level unlocking (§3.15).
 - Timer advancement during animations.
 - Timer expiration.
 - Freeze Time effect.
@@ -481,7 +494,8 @@ Required test areas:
 - [ ] Locked blocks and exits unlock correctly.
 - [ ] Shutters reveal hidden areas correctly.
 - [ ] Timer starts on first move.
-- [ ] Timer pauses in menus.
+- [ ] Timer pauses in menus (no in-level menu, §3.15).
+- [ ] Main menu, level selection and level unlocking work as in §3.15.
 - [ ] Timer continues during animations.
 - [ ] Timer functions correctly.
 - [ ] Freeze Time consumable works for 30 seconds.
@@ -515,6 +529,8 @@ Required test areas:
 - Additional booster types.
 - Additional lose conditions.
 - Unnecessary visual polish.
+- Saving progress between launches (§3.15).
+- Pause menu (§3.15).
 
 ## 8. Design Constraints
 
