@@ -92,6 +92,24 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
+        public void Shutter_CoversItsGridsCellsFromItsOrigin_OpeningAtItsUnits()
+        {
+            var level = NewLevel("...\n...");
+            AddBlock(level, _red, "#", new Vector2Int(0, 0));
+            AddBlock(level, _blue, "#", new Vector2Int(2, 1));
+            AddExit(level, _red, new Vector2Int(0, 0), Direction.Left, 1);
+            AddExit(level, _blue, new Vector2Int(2, 1), Direction.Up, 1);
+            AddShutter(level, "##\n.#", new Vector2Int(1, 0), requiredUnits: 1);
+
+            var definition = level.ToDefinition();
+
+            Assert.That(definition.Shutters, Has.Count.EqualTo(1));
+            Assert.That(definition.Shutters[0].Cells, Is.EquivalentTo(new[] { new Cell(1, 1), new Cell(2, 1), new Cell(2, 0) }));
+            Assert.That(definition.Shutters[0].RequiredUnits, Is.EqualTo(1));
+            Assert.That(definition.Validate(), Is.Empty);
+        }
+
+        [Test]
         public void BoardText_FirstRowIsTop_WindowsLineEndsAndTrailingBlankLinesIgnored()
         {
             var level = NewLevel("..\r\n.#\r\n\r\n  \n");
@@ -120,13 +138,15 @@ namespace BlockEscape.Game.Tests
             var level = NewLevel(".x.");
             AddBlock(level, _red, "", Vector2Int.zero);
             AddExit(level, _red, Vector2Int.zero, Direction.Left, 0);
+            AddShutter(level, ".", Vector2Int.zero, requiredUnits: 1);
 
             var exception = Assert.Throws<InvalidLevelException>(() => level.ToDefinition());
 
-            Assert.That(exception.Errors, Has.Count.EqualTo(3));
+            Assert.That(exception.Errors, Has.Count.EqualTo(4));
             Assert.That(exception.Errors[0], Does.StartWith("Board:").And.Contains("'x'"));
             Assert.That(exception.Errors[1], Does.StartWith("Block 0 shape:"));
             Assert.That(exception.Errors[2], Does.StartWith("Exit 0:"));
+            Assert.That(exception.Errors[3], Does.StartWith("Shutter 0:"));
         }
 
         [Test]
@@ -196,6 +216,17 @@ namespace BlockEscape.Game.Tests
                 entry.FindPropertyRelative("_start").vector2IntValue = start;
                 entry.FindPropertyRelative("_side").enumValueIndex = (int)side;
                 entry.FindPropertyRelative("_length").intValue = length;
+                entry.FindPropertyRelative("_requiredUnits").intValue = requiredUnits;
+            });
+        }
+
+        private static void AddShutter(LevelAsset level, string cells, Vector2Int origin, int requiredUnits)
+        {
+            Edit(level, so =>
+            {
+                var entry = Append(so.FindProperty("_shutters"));
+                entry.FindPropertyRelative("_cells").stringValue = cells;
+                entry.FindPropertyRelative("_origin").vector2IntValue = origin;
                 entry.FindPropertyRelative("_requiredUnits").intValue = requiredUnits;
             });
         }

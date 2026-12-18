@@ -13,6 +13,7 @@ namespace BlockEscape.Core
     {
         private readonly List<Block> _blocks;
         private readonly Dictionary<Cell, Block> _occupancy = new Dictionary<Cell, Block>();
+        private readonly Dictionary<Cell, Shutter> _shutterAt = new Dictionary<Cell, Shutter>();
 
         public Puzzle(LevelDefinition level)
         {
@@ -26,6 +27,9 @@ namespace BlockEscape.Core
             foreach (var block in _blocks)
                 foreach (var cell in block.CoveredTiles)
                     _occupancy.Add(cell, block);
+            foreach (var shutter in level.Shutters)
+                foreach (var cell in shutter.Cells)
+                    _shutterAt.Add(cell, shutter);
             Timer = new LevelTimer(level.TimeLimit);
         }
 
@@ -33,6 +37,7 @@ namespace BlockEscape.Core
         public Board Board => Level.Board;
         public IReadOnlyList<Block> Blocks => _blocks;
         public IReadOnlyList<Exit> Exits => Level.Exits;
+        public IReadOnlyList<Shutter> Shutters => Level.Shutters;
         public LevelTimer Timer { get; }
 
         /// <summary>
@@ -48,7 +53,7 @@ namespace BlockEscape.Core
 
         /// <summary>
         /// Freed units so far: one per block removed and one per outer layer removed, counted
-        /// when its exit animation completes. Locks (UnitsToUnlock) and shutters open on this count.
+        /// when its exit animation completes. Locks (UnitsToUnlock) and shutters (UnitsToOpen) open on this count.
         /// </summary>
         public int FreedUnits { get; private set; }
 
@@ -64,9 +69,13 @@ namespace BlockEscape.Core
         /// <summary>Whether a block may occupy this tile: open and not covered by a parked block.</summary>
         public bool IsFree(Cell cell) => IsOpen(cell) && BlockAt(cell) == null;
 
-        /// <summary>Whether the player may pick this block up: only while playing, and not while it is locked.</summary>
+        /// <summary>
+        /// Whether the player may pick this block up: only while playing, and not while it is
+        /// locked or hidden under a closed shutter.
+        /// </summary>
         public bool CanMove(Block block) =>
-            Status == PuzzleStatus.Playing && Owns(block) && block.State == BlockState.InPlay && UnitsToUnlock(block) == 0;
+            Status == PuzzleStatus.Playing && Owns(block) && block.State == BlockState.InPlay
+            && UnitsToUnlock(block) == 0 && !IsHidden(block);
 
         /// <summary>
         /// Whether a block may leave through an exit: their colors match and the exit is not
@@ -85,6 +94,21 @@ namespace BlockEscape.Core
         /// unlocked, and for an exit that never was locked.
         /// </summary>
         public int UnitsToUnlock(Exit exit) => Math.Max(0, exit.RequiredUnits - FreedUnits);
+
+        /// <summary>
+        /// How many more units must be freed before a shutter opens; 0 once open. Freed units only
+        /// grow, so an opened shutter stays open.
+        /// </summary>
+        public int UnitsToOpen(Shutter shutter) => Math.Max(0, shutter.RequiredUnits - FreedUnits);
+
+        /// <summary>Whether a closed shutter covers this tile: no block may enter it.</summary>
+        public bool IsCovered(Cell cell) => _shutterAt.TryGetValue(cell, out var shutter) && UnitsToOpen(shutter) > 0;
+
+        /// <summary>
+        /// Whether a block lies under a closed shutter: it cannot be picked up, and the player
+        /// does not see it. Level validation puts a block wholly under one shutter or under none.
+        /// </summary>
+        public bool IsHidden(Block block) => block.CoveredTiles.Any(IsCovered);
 
         /// <summary>
         /// Picks a block up; the first pick-up starts the timer. False, with no change, while
@@ -222,11 +246,8 @@ namespace BlockEscape.Core
         private Block RequireDraggedBlock() =>
             DraggedBlock ?? throw new InvalidOperationException("No block is being dragged.");
 
-        /// <summary>
-        /// Whether a tile is open ground for a block: playable. Later static obstructions
-        /// (closed shutters) add their check here.
-        /// </summary>
-        private bool IsOpen(Cell cell) => Board.IsPlayable(cell);
+        /// <summary>Whether a tile is open ground for a block: playable and not under a closed shutter.</summary>
+        private bool IsOpen(Cell cell) => Board.IsPlayable(cell) && !IsCovered(cell);
 
         /// <summary>
         /// Whether the dragged block's body at position touches nothing: it overlaps open

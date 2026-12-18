@@ -64,6 +64,7 @@ namespace BlockEscape.Game
         /// then the floor, which is where front faces stand. A leaving block still holds its
         /// tiles in the core but slides away in the view, so it is passed over; a layered block
         /// losing its outer layer stays drawn in place, so it is not (it just cannot be picked up yet).
+        /// A closed shutter is drawn over its tiles, so a press on it picks nothing up.
         /// </summary>
         public void Press(Vector3 world)
         {
@@ -73,7 +74,10 @@ namespace BlockEscape.Game
             foreach (bool onTop in new[] { true, false })
             {
                 var tiles = _board.WorldToTiles(world, onTop);
-                var block = _puzzle.BlockAt(new Cell(Mathf.FloorToInt(tiles.x), Mathf.FloorToInt(tiles.y)));
+                var cell = new Cell(Mathf.FloorToInt(tiles.x), Mathf.FloorToInt(tiles.y));
+                if (_puzzle.IsCovered(cell))
+                    return;
+                var block = _puzzle.BlockAt(cell);
                 if (block == null || (block.State == BlockState.Exiting && !block.IsLayered))
                     continue;
                 if (_puzzle.BeginDrag(block))

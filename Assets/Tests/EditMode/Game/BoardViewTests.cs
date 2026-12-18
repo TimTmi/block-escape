@@ -30,7 +30,7 @@ namespace BlockEscape.Game.Tests
             var board = GridText.ParseBoard(new[] { ".#", ".." });
             var view = NewView(rowHeight: 0.5f);
 
-            view.Build(board, new Exit[0], Colors);
+            view.Build(board, new Exit[0], new Shutter[0], Colors);
 
             var tiles = Quads("Tile").Select(sprite => sprite.transform).ToList();
             Assert.That(tiles.Select(tile => (Vector2)tile.localPosition), Is.EquivalentTo(new[]
@@ -47,7 +47,7 @@ namespace BlockEscape.Game.Tests
             _root.transform.position = new Vector3(-1.5f, -0.5f, 0f);
             var view = NewView(rowHeight: 0.5f);
 
-            view.Build(board, new Exit[0], Colors);
+            view.Build(board, new Exit[0], new Shutter[0], Colors);
 
             Assert.That(view.LocalBounds.min, Is.EqualTo(Vector3.zero));
             Assert.That(view.LocalBounds.max, Is.EqualTo(new Vector3(3f, 1f, 0f)));
@@ -90,7 +90,7 @@ namespace BlockEscape.Game.Tests
             var board = GridText.ParseBoard(new[] { ".#", ".." });
             var view = NewView(rowHeight: 1f, wallThickness: 0.25f, height: 0f);
 
-            view.Build(board, new Exit[0], Colors);
+            view.Build(board, new Exit[0], new Shutter[0], Colors);
 
             var walls = Faces("Wall", "top").Select(LocalRect).ToList();
             Assert.That(walls, Is.Not.Empty);
@@ -115,7 +115,7 @@ namespace BlockEscape.Game.Tests
             var board = GridText.ParseBoard(new[] { ".." });
             var view = NewView(rowHeight: 1f, wallThickness: 0.25f, height: 0.2f);
 
-            view.Build(board, new Exit[0], Colors);
+            view.Build(board, new Exit[0], new Shutter[0], Colors);
 
             var tops = Faces("Wall", "top").Select(LocalRect).ToList();
             Assert.That(tops.Min(top => top.yMin), Is.EqualTo(-0.25f + 0.2f).Within(Tolerance), "lifted by the height");
@@ -144,7 +144,7 @@ namespace BlockEscape.Game.Tests
             };
             var view = NewView(rowHeight: 0.5f, wallThickness: 0.25f, height: 0.1f);
 
-            view.Build(board, exits, Colors);
+            view.Build(board, exits, new Shutter[0], Colors);
 
             var up = Faces("Exit Up", "top").ToList();
             var right = Faces("Exit Right", "top").ToList();
@@ -176,7 +176,7 @@ namespace BlockEscape.Game.Tests
                 },
                 System.TimeSpan.FromMinutes(1)));
             var view = NewView(rowHeight: 0.5f, highlight: 0.5f);
-            view.Build(puzzle.Board, puzzle.Exits, Colors);
+            view.Build(puzzle.Board, puzzle.Exits, puzzle.Shutters, Colors);
             var wallColors = Quads("Wall").Select(face => face.color).ToList();
 
             puzzle.BeginDrag(puzzle.Blocks[0]);
@@ -210,7 +210,7 @@ namespace BlockEscape.Game.Tests
                 },
                 System.TimeSpan.FromMinutes(1)));
             var view = NewView(rowHeight: 0.5f);
-            view.Build(puzzle.Board, puzzle.Exits, Colors);
+            view.Build(puzzle.Board, puzzle.Exits, puzzle.Shutters, Colors);
             var lockColor = view.LockColor;
 
             puzzle.BeginDrag(puzzle.Blocks[1]);
@@ -268,7 +268,7 @@ namespace BlockEscape.Game.Tests
             var board = GridText.ParseBoard(new[] { "..#.", "....", ".#..", "...." });
             var view = NewView(rowHeight: 1f, wallThickness: 0.25f, height: 0f);
 
-            view.Build(board, new Exit[0], Colors);
+            view.Build(board, new Exit[0], new Shutter[0], Colors);
 
             var walls = Faces("Wall", "top").Select(LocalRect).ToList();
             foreach (var tile in board.Tiles)
@@ -292,7 +292,7 @@ namespace BlockEscape.Game.Tests
             var board = GridText.ParseBoard(new[] { "...", ".#.", "..." });
             var view = NewView(rowHeight: 1f, wallThickness: 0.25f, height: 0f);
 
-            view.Build(board, new[] { new Exit(new Cell(1, 0), Direction.Up, 1, Red) }, Colors);
+            view.Build(board, new[] { new Exit(new Cell(1, 0), Direction.Up, 1, Red) }, new Shutter[0], Colors);
 
             AssertRect(Union(Faces("Exit Up", "top").Select(LocalRect)), 1f, 1f, 2f, 1.25f);
             var walls = Faces("Wall (1, 1)", "top").Select(LocalRect).ToList();

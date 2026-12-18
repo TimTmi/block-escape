@@ -49,11 +49,25 @@ namespace BlockEscape.Game
             [SerializeField, Min(0)] internal int _requiredUnits;
         }
 
+        [Serializable]
+        private sealed class ShutterEntry
+        {
+            [Tooltip("'#' marks the tiles it covers, '.' or ' ' a tile it leaves open. A block must be wholly under it or wholly outside it.")]
+            [SerializeField, TextArea(1, 8)] internal string _cells = "#";
+
+            [Tooltip("Tile of the bottom-left corner of the grid's '#' cells.")]
+            [SerializeField] internal Vector2Int _origin;
+
+            [Tooltip("Freed units (blocks or outer layers out) at which it opens, revealing the blocks under it.")]
+            [SerializeField, Min(1)] internal int _requiredUnits = 1;
+        }
+
         [Tooltip("'.' is a playable tile, '#' or ' ' is not. The first row is the top.")]
         [SerializeField, TextArea(3, 16)] private string _board = "";
 
         [SerializeField] private BlockEntry[] _blocks = new BlockEntry[0];
         [SerializeField] private ExitEntry[] _exits = new ExitEntry[0];
+        [SerializeField] private ShutterEntry[] _shutters = new ShutterEntry[0];
         [SerializeField, Min(1)] private int _timeLimitSeconds = 90;
 
         /// <summary>
@@ -86,10 +100,19 @@ namespace BlockEscape.Game
                     exits.Add(exit);
             }
 
+            var shutters = new List<Shutter>();
+            for (int i = 0; i < _shutters.Length; i++)
+            {
+                var entry = _shutters[i];
+                var grid = Read($"Shutter {i}", errors, () => GridText.ParseShape(Rows(entry._cells)));
+                if (grid != null)
+                    shutters.Add(new Shutter(grid.CellsAt(ToCell(entry._origin)), entry._requiredUnits));
+            }
+
             if (errors.Count > 0)
                 throw new InvalidLevelException(errors);
 
-            return new LevelDefinition(board, blocks, exits, TimeSpan.FromSeconds(_timeLimitSeconds));
+            return new LevelDefinition(board, blocks, exits, TimeSpan.FromSeconds(_timeLimitSeconds), shutters);
         }
 
         /// <summary>
