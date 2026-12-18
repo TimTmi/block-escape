@@ -16,8 +16,9 @@ namespace BlockEscape.Game
     /// ends lie within tiles the block overlapped when dropped. While a block is picked up,
     /// it and the exits of its color are highlighted (fading in, pulsing, fading out when
     /// dropped; see BoardView's highlight style). A block that entered an exit slides straight
-    /// out through it and disappears past its outer edge (BoardView.AddExitMask); then this
-    /// view tells the core it is gone (Puzzle.CompleteExit). The slide runs on its own clock:
+    /// out through it and disappears past its outer edge (BoardView.ExitCut): its own faces are
+    /// cut there, so nothing else is hidden, even where the way out runs on over the board past
+    /// an inner wall. Then this view tells the core it is gone (Puzzle.CompleteExit). The slide runs on its own clock:
     /// input and the rest of the game carry on meanwhile, and nothing stops it.
     /// </summary>
     public sealed class BlocksView : MonoBehaviour
@@ -30,14 +31,15 @@ namespace BlockEscape.Game
 
         private readonly List<(Block Block, Transform View, Highlight Highlight)> _views = new List<(Block, Transform, Highlight)>();
 
-        /// <summary>Blocks sliding out: where the slide ends, in tiles, and the mask that hides them past the exit.</summary>
-        private readonly Dictionary<Block, (Vector2 End, SpriteMask Mask)> _leaving = new Dictionary<Block, (Vector2, SpriteMask)>();
+        /// <summary>Blocks sliding out: where the slide ends, in tiles, and their faces as built (to cut at the exit).</summary>
+        private readonly Dictionary<Block, (Vector2 End, List<(Transform Face, Rect Rect)> Faces)> _leaving =
+            new Dictionary<Block, (Vector2, List<(Transform, Rect)>)>();
         private Puzzle _puzzle;
         private BoardView _board;
 
         /// <summary>
         /// Creates one view per block, shown where the block is, replacing the views of an
-        /// earlier puzzle. Build the board first: rebuilding it removes the old exit masks.
+        /// earlier puzzle.
         /// </summary>
         public void Build(Puzzle puzzle, BoardView board, IReadOnlyDictionary<ColorId, Color> colors)
         {
@@ -114,29 +116,55 @@ namespace BlockEscape.Game
             var shown = Vector2.MoveTowards(from, onLine, budget);
             shown = Vector2.MoveTowards(shown, leaving.End, budget - Vector2.Distance(from, shown));
             view.position = _board.ToWorld(shown);
+            Cut(view, block.Exit, leaving.Faces);
             if (shown != leaving.End)
                 return;
             _puzzle.CompleteExit(block);
-            leaving.Mask.gameObject.SetActive(false);
             _leaving.Remove(block);
         }
 
         /// <summary>
         /// The way out: straight through the exit from the tile the core put the block on, until
         /// its rearmost cell is past the exit's outer edge (exit row 0..1, opening at 1, wall
-        /// beyond). Masks what lies past the exit, along that whole way, and lets the block's
-        /// faces be hidden by it.
+        /// beyond). Keeps each face's rectangle as built, for Cut.
         /// </summary>
-        private (Vector2 End, SpriteMask Mask) StartLeaving(Block block, Transform view)
+        private (Vector2 End, List<(Transform Face, Rect Rect)> Faces) StartLeaving(Block block, Transform view)
         {
             var exit = block.Exit;
             int rearmost = block.Shape.CellsAt(block.Position.NearestCell()).Min(exit.DistancePast);
             float travel = 1 - rearmost + _board.WallThickness;
             var step = new Cell(0, 0).Neighbor(exit.Side);
             var end = BoardView.ToTiles(block.Position) + new Vector2(step.X, step.Y) * travel;
-            foreach (var face in view.GetComponentsInChildren<SpriteRenderer>(true))
-                face.maskInteraction = SpriteMaskInteraction.VisibleOutsideMask;
-            return (end, _board.AddExitMask(exit, travel));
+            var faces = new List<(Transform, Rect)>();
+            foreach (Transform face in view)
+                faces.Add((face, new Rect((Vector2)face.localPosition - (Vector2)face.localScale / 2f, face.localScale)));
+            return (end, faces);
+        }
+
+        /// <summary>
+        /// Trims each face of a leaving block to the part not yet past its exit's cut, as drawn
+        /// now, and hides the faces wholly past it. The faces are rectangles relative to the
+        /// view, which is never rotated or scaled.
+        /// </summary>
+        private void Cut(Transform view, Exit exit, List<(Transform Face, Rect Rect)> faces)
+        {
+            bool alongX = exit.Side == Direction.Left || exit.Side == Direction.Right;
+            bool outward = exit.Side == Direction.Up || exit.Side == Direction.Right;
+            float cut = _board.ExitCut(exit) - (alongX ? view.position.x : view.position.y);
+            foreach (var (face, rect) in faces)
+            {
+                var kept = rect;
+                if (alongX && outward) kept.xMax = Mathf.Min(kept.xMax, cut);
+                else if (alongX) kept.xMin = Mathf.Max(kept.xMin, cut);
+                else if (outward) kept.yMax = Mathf.Min(kept.yMax, cut);
+                else kept.yMin = Mathf.Max(kept.yMin, cut);
+                bool shown = kept.width > 0f && kept.height > 0f;
+                face.gameObject.SetActive(shown);
+                if (!shown)
+                    continue;
+                face.localPosition = kept.center;
+                face.localScale = new Vector3(kept.width, kept.height, 1f);
+            }
         }
 
         /// <summary>How near, in tiles, an easing view counts as arrived and jumps the rest.</summary>

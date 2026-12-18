@@ -14,6 +14,7 @@ namespace BlockEscape.Game.Tests
         private const float Tolerance = 1e-5f;
         private const float Inset = BlockShape.BodyInset / (float)Position.UnitsPerTile;
         private static readonly ColorId Red = new ColorId("Red");
+        private static readonly ColorId Blue = new ColorId("Blue");
         private static readonly Dictionary<ColorId, Color> Colors = new Dictionary<ColorId, Color> { { Red, Color.red } };
 
         private GameObject _boardRoot;
@@ -146,15 +147,17 @@ namespace BlockEscape.Game.Tests
             view.Sync(0.1f);
 
             // From where it was drawn, at 10 tiles a second, towards 0.3 tiles (the wall) past the
-            // opening at y = 3; the mask past the exit hides only its faces.
+            // opening at y = 3. Its top face reaches past the exit's edge and is cut there; its
+            // front is still short of it.
             Assert.That(ShownY(blockView), Is.EqualTo(2.5f).Within(Tolerance));
             Assert.That(ShownX(blockView), Is.EqualTo(0f).Within(Tolerance));
             Assert.That(block.State, Is.EqualTo(BlockState.Exiting), "still leaving");
             Assert.That(blockView.gameObject.activeSelf, Is.True);
-            var mask = _boardRoot.GetComponentInChildren<SpriteMask>();
-            Assert.That(mask, Is.Not.Null);
-            Assert.That(blockView.GetComponentsInChildren<SpriteRenderer>().Select(face => face.maskInteraction),
-                Is.All.EqualTo(SpriteMaskInteraction.VisibleOutsideMask));
+            float cut = _board.ExitCut(block.Exit);
+            var top = WorldRect(Faces("top").Single());
+            Assert.That(top.yMax, Is.EqualTo(cut).Within(Tolerance));
+            Assert.That(top.yMin, Is.EqualTo(1f + 2.5f * 0.5f + Inset * 0.5f + 0.25f).Within(Tolerance), "only the far end cut");
+            Assert.That(WorldRect(Faces("front").Single()).yMax, Is.LessThan(cut));
 
             view.Sync(0.1f);
 
@@ -162,8 +165,45 @@ namespace BlockEscape.Game.Tests
             Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Won));
             Assert.That(ShownY(blockView), Is.EqualTo(3.3f).Within(Tolerance));
             Assert.That(blockView.gameObject.activeSelf, Is.False);
-            Assert.That(mask.gameObject.activeSelf, Is.False);
             Assert.DoesNotThrow(() => view.Sync(1f), "removed once");
+        }
+
+        [Test]
+        public void Sync_TwoBlocksLeaving_EachIsCutOnlyAtItsOwnExit()
+        {
+            // Red leaves up into the inner wall at (1, 2), so its way out runs on over (1, 3),
+            // where blue is leaving up through the top edge. Red's cut must not touch blue.
+            var colors = new Dictionary<ColorId, Color> { { Red, Color.red }, { Blue, Color.blue } };
+            var puzzle = new Puzzle(new LevelDefinition(GridText.ParseBoard(new[] { "...", "...", ".#.", "...", "..." }),
+                new[]
+                {
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(1, 0)),
+                    new BlockDefinition(Blue, BlockShape.Rectangle(1, 1), new Cell(1, 3)),
+                },
+                new[] { new Exit(new Cell(1, 1), Direction.Up, 1, Red), new Exit(new Cell(1, 4), Direction.Up, 1, Blue) },
+                TimeSpan.FromMinutes(1)));
+            var red = puzzle.Blocks[0];
+            var blue = puzzle.Blocks[1];
+            var view = NewBlocksView(exitSpeed: 10f);
+            view.Build(puzzle, _board, colors);
+            var blueView = _blocksRoot.transform.GetChild(1);
+            var blueFaces = blueView.GetComponentsInChildren<SpriteRenderer>().ToList();
+            var built = blueFaces.Select(LocalRect).ToList();
+            foreach (var block in new[] { blue, red })
+            {
+                puzzle.BeginDrag(block);
+                puzzle.DragTo(new Position(1000, 6000));
+                Assert.That(block.State, Is.EqualTo(BlockState.Exiting));
+            }
+
+            view.Sync(0.05f);
+
+            // Red is drawn half a tile up, blue at 3.5: blue's front lies past red's cut.
+            Assert.That(ShownY(blueView), Is.EqualTo(3.5f).Within(Tolerance));
+            Assert.That(blueFaces.Select(face => WorldRect(face).yMin), Has.Some.GreaterThan(_board.ExitCut(red.Exit)));
+            Assert.That(blueFaces.Select(face => face.gameObject.activeSelf), Is.All.True);
+            for (int i = 0; i < built.Count; i++)
+                AssertRect(LocalRect(blueFaces[i]), built[i].xMin, built[i].yMin, built[i].xMax, built[i].yMax);
         }
 
         [Test]
@@ -320,6 +360,13 @@ namespace BlockEscape.Game.Tests
         {
             var center = (Vector2)sprite.transform.localPosition;
             var size = (Vector2)sprite.transform.localScale;
+            return new Rect(center - size / 2f, size);
+        }
+
+        private static Rect WorldRect(SpriteRenderer sprite)
+        {
+            var center = (Vector2)sprite.transform.position;
+            var size = (Vector2)sprite.transform.lossyScale;
             return new Rect(center - size / 2f, size);
         }
 
