@@ -143,26 +143,77 @@ namespace BlockEscape.Game
         private const float SettledDistance = 0.001f;
 
         /// <summary>
-        /// Faces relative to the block origin: each cell stands on its tile, inset on the
-        /// outline sides, and shows a front face only where the cell below is not part of the
-        /// block. The board is never rotated or scaled, so a tile offset maps the same anywhere.
+        /// Faces relative to the block origin: the shape shrunk by the inset at its outline,
+        /// like the core body. Each cell is split 3 x 3 (inset bands along its sides, and the
+        /// middle; see IsBody), so concave corners of shaped blocks are cut too. Within a cell,
+        /// parts are drawn as few rectangles as possible: runs along a row, stacked on the run
+        /// below when they span the same parts. A part shows a front face where no part of the
+        /// block lies right below it. The board is never rotated or scaled, so a tile offset
+        /// maps the same anywhere.
         /// </summary>
         private void BuildFaces(Transform view, BlockShape shape, Color color)
         {
-            const float inset = BlockShape.BodyInset / (float)Position.UnitsPerTile;
             var cells = new HashSet<Cell>(shape.Cells);
             foreach (var cell in cells)
             {
-                bool Open(Direction side) => !cells.Contains(cell.Neighbor(side));
+                var rects = new List<(int I0, int I1, int J0, int J1, bool Front)>();
+                for (int j = 0; j < 3; j++)
+                {
+                    for (int i = 0; i < 3; i++)
+                    {
+                        if (!IsBody(cells, cell, i, j))
+                            continue;
+                        var below = j > 0 ? (cell, j - 1) : (cell.Neighbor(Direction.Down), 2);
+                        bool front = !IsBody(cells, below.Item1, i, below.Item2);
+                        int last = rects.Count - 1;
+                        if (last >= 0 && rects[last].J0 == j && rects[last].I1 == i - 1 && rects[last].Front == front)
+                            rects[last] = (rects[last].I0, i, j, j, front);
+                        else
+                            rects.Add((i, i, j, j, front));
+                    }
+                    // Stack each run of this row on a run right below with the same span: that run
+                    // covers every part under it, so it has no front face of its own.
+                    for (int k = rects.Count - 1; k >= 0 && rects[k].J0 == j; k--)
+                    {
+                        var run = rects[k];
+                        int under = rects.FindIndex(r => r.J1 == j - 1 && r.I0 == run.I0 && r.I1 == run.I1);
+                        if (under < 0)
+                            continue;
+                        rects[under] = (run.I0, run.I1, rects[under].J0, j, rects[under].Front);
+                        rects.RemoveAt(k);
+                    }
+                }
 
-                var min = new Vector2(
-                    cell.X + (Open(Direction.Left) ? inset : 0f),
-                    cell.Y + (Open(Direction.Down) ? inset : 0f));
-                var max = new Vector2(
-                    cell.X + 1 - (Open(Direction.Right) ? inset : 0f),
-                    cell.Y + 1 - (Open(Direction.Up) ? inset : 0f));
-                _board.AddRaised(view, $"Cell {cell}", min, max, Open(Direction.Down), color, DrawOrder.BlockFront, DrawOrder.BlockTop);
+                foreach (var (i0, i1, j0, j1, front) in rects)
+                {
+                    var min = new Vector2(cell.X + PartEdge(i0), cell.Y + PartEdge(j0));
+                    var max = new Vector2(cell.X + PartEdge(i1 + 1), cell.Y + PartEdge(j1 + 1));
+                    _board.AddRaised(view, $"Cell {cell}", min, max, front, color, DrawOrder.BlockFront, DrawOrder.BlockTop);
+                }
             }
+        }
+
+        /// <summary>
+        /// Whether part (i, j) of a cell lies within the block body: indexes are 0 for the low
+        /// inset band, 1 for the middle, 2 for the high band, per axis. The body is the shape
+        /// shrunk by the inset at its outline, so the middle of a block cell always is; a side
+        /// band only when the cell beyond that side is block too; a corner only when all three
+        /// cells beyond it are.
+        /// </summary>
+        private static bool IsBody(HashSet<Cell> cells, Cell cell, int i, int j)
+        {
+            int dx = i - 1, dy = j - 1;
+            return cells.Contains(cell)
+                && (dx == 0 || cells.Contains(cell + new Cell(dx, 0)))
+                && (dy == 0 || cells.Contains(cell + new Cell(0, dy)))
+                && (dx == 0 || dy == 0 || cells.Contains(cell + new Cell(dx, dy)));
+        }
+
+        /// <summary>Offset of part edge k (0..3) inside its cell: the body inset bands and the middle.</summary>
+        private static float PartEdge(int k)
+        {
+            const float inset = BlockShape.BodyInset / (float)Position.UnitsPerTile;
+            return k == 0 ? 0f : k == 1 ? inset : k == 2 ? 1f - inset : 1f;
         }
     }
 }
