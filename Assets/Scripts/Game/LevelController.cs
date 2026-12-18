@@ -16,6 +16,7 @@ namespace BlockEscape.Game
         [SerializeField] private BlocksView _blocksView;
         [SerializeField] private DragInput _dragInput;
         [SerializeField] private TimerView _timerView;
+        [SerializeField] private ResultView _resultView;
         [SerializeField] private Camera _camera;
 
         [Tooltip("HUD strip along the top of the screen (screen space overlay); the board is fitted below it.")]
@@ -34,6 +35,7 @@ namespace BlockEscape.Game
             _blocksView.Build(Puzzle, _boardView, colors);
             _dragInput.Bind(Puzzle, _boardView, _camera);
             _timerView.Bind(Puzzle.Timer);
+            _resultView.Bind(Puzzle);
             FitCamera();
         }
 
