@@ -349,13 +349,15 @@ Menu flow is an implementation choice for this recreation, not observed.
 
 Five playable levels are required.
 
-| Level | Difficulty | New concept | Design objective |
-|---|---|---|---|
-| 1 | Very easy | Normal blocks and exits | Introduce basic movement and objectives |
-| 2 | Easy | Locked exits (with the progression counter) | Reinforce fundamental rules |
-| 3 | Medium | Locked blocks | Introduce additional constraints |
-| 4 | Hard | Layered blocks | Combine multiple constraints |
-| 5 | Very hard | Shutters | Require mastery of core mechanics |
+| Level | Difficulty | New concept | Design objective | How the level uses it | Time |
+|---|---|---|---|---|---|
+| 1 | Very easy | Normal blocks and exits | Introduce basic movement and objectives | A block stands in the way out of another, so order matters; one block slides around a corner to its exit. | 130 s |
+| 2 | Easy | Locked exits (with the progression counter) | Reinforce fundamental rules | Four blue blocks sit at their own exit, locked until both red blocks are out, and in the red blocks' way: they must make room, past an inner wall. | 120 s |
+| 3 | Medium | Locked blocks | Introduce additional constraints | A locked block covers another color's exit; once the first unit opens it, it is in the way and must step aside, since its own exit opens last. A second locked block waits for the rest. | 110 s |
+| 4 | Hard | Layered blocks | Combine multiple constraints | Only one exit is open at the start, so the first units come from peeling layers; each peel changes a block's color in place, and locked exits open one color at a time. | 100 s |
+| 5 | Very hard | Shutters | Require mastery of core mechanics | Fog hides a corner holding a layered block and two locked ones, and covers half of an exit, so the first blocks must leave one row at a time past others; it combines locks and layers. | 90 s |
+
+The level assets are `Assets/Data/Levels/Level01`–`Level05`. Each was solved by hand in Play mode. Time limits shrink as the levels get harder: less time is one of the difficulty dimensions below. Design choice: the reference gives hard levels more time (§3.8).
 
 Each level introduces exactly one new concept, and later levels may reuse the concepts of earlier ones. Non-rectangular blocks and static inner boundaries are layout features, not concepts: any level may use them.
 
