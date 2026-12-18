@@ -205,12 +205,16 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 
 #### 3.4 System Integration
 
-- [ ] Validate timer behavior during animations.
+- [x] Validate timer behavior during animations.
+  - Gameplay animations are view-only, and `LevelController` passes every frame's time to `Puzzle.Advance`, so the timer runs through exit and layer animations, release snaps and lock or fog fades. It stops only once every block is removed or leaving for good, so a layer sliding out can still lose. Tests in `GameStateTests` and `LayeredBlockTests`; checked in Play mode.
 - [ ] Validate menu timer pausing.
   - No in-level menu (SPECS §3.15): only check that the result panel and leaving for the menu never leave a timer running.
+  - Result panel part holds: it opens only in a terminal state, where `Puzzle.Advance` no longer moves the timer. Leaving for the menu is checked with the M4 menus.
 - [ ] Validate consumable and booster interactions.
-- [ ] Validate terminal-state restrictions.
+- [x] Validate terminal-state restrictions.
+  - Won or lost: no block can be picked up and the timer holds; a block dragged at timeout is dropped and snapped; an exit animation already playing may finish and free its unit, which still opens locks and shutters, but nothing can be picked up and the level stays lost (also for a block left behind by a peeled layer). Tests in `GameStateTests`, `LayeredBlockTests`, `ProgressionInteractionTests`, `DragInputTests`.
 - [ ] Validate restart and inventory persistence.
+  - Restart part done: a new `Puzzle` restores blocks, layers, locks, shutters, freed units and the timer (restart tests in each mechanic's test class), and `LevelController.Restart` was checked in Play mode after a loss mid exit animation and mid drag (fresh views, result panel hidden, timer full and not started). Inventory part waits for M3.2/M3.3.
 - [ ] Test interactions between all gameplay systems.
 
 **Deliverable:** Complete gameplay feature set defined in SPECS.md.
