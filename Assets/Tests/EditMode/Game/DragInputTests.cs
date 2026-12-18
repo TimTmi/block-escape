@@ -87,6 +87,36 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
+        public void Press_WhereALayeredBlockLosesItsLayer_PicksNothing()
+        {
+            // Like above, but the lower block is red over green: only its layer slides out, the
+            // green block stays drawn on its tile, so it still covers the upper block's front.
+            var green = new ColorId("Green");
+            var board = GridText.ParseBoard(new[] { ".", "." });
+            var puzzle = new Puzzle(new LevelDefinition(board,
+                new[]
+                {
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0), green),
+                    new BlockDefinition(Blue, BlockShape.Rectangle(1, 1), new Cell(0, 1)),
+                },
+                new[]
+                {
+                    new Exit(new Cell(0, 0), Direction.Down, 1, Red),
+                    new Exit(new Cell(0, 0), Direction.Left, 1, green),
+                    new Exit(new Cell(0, 1), Direction.Up, 1, Blue),
+                },
+                TimeSpan.FromMinutes(1)));
+            _input.Bind(puzzle, _board, camera: null);
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+            puzzle.DragTo(new Position(0, -3 * Position.UnitsPerTile));
+            Assume.That(puzzle.Blocks[0].State, Is.EqualTo(BlockState.Exiting));
+
+            _input.Press(Top(0.5f, 0.9f));
+
+            Assert.That(puzzle.DraggedBlock, Is.Null);
+        }
+
+        [Test]
         public void Press_OnAnEmptyTile_PicksNothing()
         {
             var puzzle = Bind(new[] { "..", ".." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)));

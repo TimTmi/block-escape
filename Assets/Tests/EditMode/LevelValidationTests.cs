@@ -143,6 +143,46 @@ namespace BlockEscape.Core.Tests
             Assert.That(level.Validate(), Is.EquivalentTo(new[] { "Block 0 has no color.", "Exit 0 has no color." }));
         }
 
+        [Test]
+        public void LayeredBlock_WithExitsForBothColors_IsValid()
+        {
+            var level = Level(
+                new[] { new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0), Blue) },
+                new[] { new Exit(new Cell(0, 0), Direction.Left, 1, Red), new Exit(new Cell(0, 0), Direction.Down, 1, Blue) });
+
+            Assert.That(level.Validate(), Is.Empty);
+        }
+
+        [Test]
+        public void InnerColorWithNoExit_IsRejected()
+        {
+            var level = Level(
+                new[] { new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0), Blue) },
+                new[] { new Exit(new Cell(0, 0), Direction.Left, 1, Red) });
+
+            Assert.That(level.Validate().Single(), Is.EqualTo("Block 0 is blue inside, but no exit is blue."));
+        }
+
+        [Test]
+        public void SameInnerAndOuterColor_IsRejected()
+        {
+            var level = Level(
+                new[] { new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0), Red) },
+                new[] { new Exit(new Cell(0, 0), Direction.Left, 1, Red) });
+
+            Assert.That(level.Validate().Single(), Is.EqualTo("Block 0 has the same inner and outer color (red)."));
+        }
+
+        [Test]
+        public void DefaultInnerColor_IsRejected()
+        {
+            var level = Level(
+                new[] { new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0), default(ColorId)) },
+                new[] { new Exit(new Cell(0, 0), Direction.Left, 1, Red) });
+
+            Assert.That(level.Validate().Single(), Is.EqualTo("Block 0 has no inner color."));
+        }
+
         [TestCase(0)]
         [TestCase(-1)]
         public void NonPositiveTimeLimit_IsRejected(int seconds)

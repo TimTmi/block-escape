@@ -62,7 +62,8 @@ namespace BlockEscape.Game
         /// Picks up the block drawn under a world point, if the core allows it. A top face is
         /// drawn over the front face of the block behind it, so the top faces are tried first,
         /// then the floor, which is where front faces stand. A leaving block still holds its
-        /// tiles in the core but slides away in the view, so it is passed over.
+        /// tiles in the core but slides away in the view, so it is passed over; a layered block
+        /// losing its outer layer stays drawn in place, so it is not (it just cannot be picked up yet).
         /// </summary>
         public void Press(Vector3 world)
         {
@@ -73,7 +74,7 @@ namespace BlockEscape.Game
             {
                 var tiles = _board.WorldToTiles(world, onTop);
                 var block = _puzzle.BlockAt(new Cell(Mathf.FloorToInt(tiles.x), Mathf.FloorToInt(tiles.y)));
-                if (block == null || block.State == BlockState.Exiting)
+                if (block == null || (block.State == BlockState.Exiting && !block.IsLayered))
                     continue;
                 if (_puzzle.BeginDrag(block))
                 {

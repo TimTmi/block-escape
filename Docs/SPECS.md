@@ -133,6 +133,12 @@ Exit capacity should follow the chosen level design. No additional capacity mech
 - Layer removal does not remove the remaining block from the board.
 - Blocks have at most two layers.
 
+Layer removal rules (implementation reading of the rules above):
+
+- The outer layer enters an exit exactly like a block (§3.4): the drag ends and the layer plays the exit animation, sliding out through the exit, while the inner block stays flush against it. Until the layer is out, the block cannot be picked up and the timer keeps running.
+- Once the layer is out, the block is a normal block of the inner color on the same tiles; an exit of the old outer color now acts as a wall for it.
+- The inner and outer colors must differ, and each must have an exit (level validation).
+
 ### 3.6 Locks
 
 **Locks use freed-unit count as their unlocking condition.**

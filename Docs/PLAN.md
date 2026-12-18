@@ -169,7 +169,8 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 - [x] Implement non-rectangular blocks: exit passage for shaped blocks, rendering, and dragging.
 - [x] Implement static inner boundaries: level data and rendering (core collision already treats them as non-playable tiles).
   - An inner wall is a `#` tile the board closes in; it is drawn as a solid raised piece, while a `#` reaching the outside is a notch in the outline. An exit may open onto an inner wall: a leaving block's own faces are cut at its exit's edge (no shared sprite masks), so its way out over the board past the wall hides nothing else.
-- [ ] Implement layered block state and layer removal.
+- [x] Implement layered block state and layer removal.
+  - A level block may name an inner color. The layer leaves like a block (`Exiting`, exit animation); when it is out, `CompleteExit` turns the block into a single-layer block of the inner color in place instead of removing it. Drawn as the outer layer with the inner color in the middle of its top; only the layer slides out. Freed-unit counting is the next item.
 - [ ] Implement freed-unit progression tracking.
 - [ ] Implement locked blocks and exits.
 - [ ] Implement shutters and hidden board regions.

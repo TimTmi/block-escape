@@ -19,7 +19,12 @@ namespace BlockEscape.Game
     /// out through it and disappears past its outer edge (BoardView.ExitCut): its own faces are
     /// cut there, so nothing else is hidden, even where the way out runs on over the board past
     /// an inner wall. Then this view tells the core it is gone (Puzzle.CompleteExit). The slide runs on its own clock:
-    /// input and the rest of the game carry on meanwhile, and nothing stops it.
+    /// input and the rest of the game carry on meanwhile, and nothing stops it. A layered block
+    /// is drawn as its outer layer, with the inner color showing through the middle of its top,
+    /// over its inner block, which stays hidden until the layer leaves. Then only the layer
+    /// slides out, the way a whole block would, while the inner block stays and settles flush
+    /// against the exit; once the layer is out, the core makes the block a plain block of the
+    /// inner color. Every set of faces a view moves sits at its origin, unrotated and unscaled.
     /// </summary>
     public sealed class BlocksView : MonoBehaviour
     {
@@ -29,9 +34,20 @@ namespace BlockEscape.Game
         [Tooltip("How fast a block slides out through its exit, in tiles per second.")]
         [SerializeField, Min(0.1f)] private float _exitSpeed = 10f;
 
-        private readonly List<(Block Block, Transform View, Highlight Highlight)> _views = new List<(Block, Transform, Highlight)>();
+        [Tooltip("How wide a layered block's outer layer shows around the inner color in the middle of its top, in tile widths.")]
+        [SerializeField, Range(0.1f, 0.4f)] private float _layerRim = 0.25f;
 
-        /// <summary>Blocks sliding out: where the slide ends, in tiles, and their faces as built (to cut at the exit).</summary>
+        /// <summary>
+        /// Each block's view and highlight; for a layered block also its outer layer and the inner
+        /// block under it (both null otherwise).
+        /// </summary>
+        private readonly List<(Block Block, Transform View, Highlight Highlight, Transform Layer, GameObject Inner)> _views =
+            new List<(Block, Transform, Highlight, Transform, GameObject)>();
+
+        /// <summary>
+        /// Blocks (or outer layers) sliding out: where the slide ends, in tiles, and the faces of
+        /// what slides as built (to cut at the exit).
+        /// </summary>
         private readonly Dictionary<Block, (Vector2 End, List<(Transform Face, Rect Rect)> Faces)> _leaving =
             new Dictionary<Block, (Vector2, List<(Transform, Rect)>)>();
         private Puzzle _puzzle;
@@ -51,12 +67,31 @@ namespace BlockEscape.Game
             _board = board;
             foreach (var block in puzzle.Blocks)
             {
-                var view = new GameObject(block.ToString()).transform;
-                view.SetParent(transform, false);
-                BuildFaces(view, block.Shape, colors[block.Color]);
-                _views.Add((block, view, board.NewHighlight(view)));
+                var view = Child(transform, block.ToString());
+                Transform layer = null, inner = null;
+                if (block.IsLayered)
+                {
+                    inner = Child(view, "Inner block");
+                    BuildFaces(inner, block.Shape, colors[block.InnerColor.Value], BodyInsetTiles, true, DrawOrder.BlockFront, DrawOrder.BlockTop);
+                    inner.gameObject.SetActive(false);
+                    layer = Child(view, "Outer layer");
+                    BuildFaces(layer, block.Shape, colors[block.Color], BodyInsetTiles, true, DrawOrder.LayerFront, DrawOrder.LayerTop);
+                    BuildFaces(layer, block.Shape, colors[block.InnerColor.Value], _layerRim, false, DrawOrder.LayerCore, DrawOrder.LayerCore);
+                }
+                else
+                {
+                    BuildFaces(view, block.Shape, colors[block.Color], BodyInsetTiles, true, DrawOrder.BlockFront, DrawOrder.BlockTop);
+                }
+                _views.Add((block, view, board.NewHighlight(view), layer, inner != null ? inner.gameObject : null));
             }
             Sync(float.PositiveInfinity);
+        }
+
+        private static Transform Child(Transform parent, string name)
+        {
+            var child = new GameObject(name).transform;
+            child.SetParent(parent, false);
+            return child;
         }
 
         private void LateUpdate() => Sync(Time.deltaTime);
@@ -64,7 +99,8 @@ namespace BlockEscape.Game
         /// <summary>
         /// Moves each view towards its block's position, elapsed seconds after the last call:
         /// the dragged block all the way, the others eased; an exiting block slides on out and,
-        /// once past its exit, is removed from the core. Removed blocks are hidden. The highlights
+        /// once past its exit, is removed from the core; a layered one's outer layer does so in its
+        /// place, while the block eases flush. Removed blocks are hidden. The highlights
         /// move on too: towards lit for the dragged block and the exits of its color, towards
         /// normal for every other. Does nothing before Build.
         /// </summary>
@@ -74,15 +110,38 @@ namespace BlockEscape.Game
             float ease = 1f - Mathf.Exp(-_snapSharpness * elapsed);
             var dragged = _puzzle.DraggedBlock;
             _board.HighlightExits(dragged?.Color, elapsed);
-            foreach (var (block, view, highlight) in _views)
+            foreach (var (block, view, highlight, layer, inner) in _views)
             {
                 highlight.Step(block == dragged, elapsed);
-                if (block.State == BlockState.Exiting)
+                if (block.State == BlockState.Exiting && block.IsLayered)
+                {
+                    if (layer.parent == view)
+                        TakeOff(layer, inner, block.Exit.Side);
+                    Leave(block, layer, elapsed);
+                    Follow(block, view, false, ease);
+                }
+                else if (block.State == BlockState.Exiting)
                     Leave(block, view, elapsed);
                 else if (block.State == BlockState.InPlay)
                     Follow(block, view, block == dragged, ease);
                 view.gameObject.SetActive(block.State != BlockState.Removed);
             }
+        }
+
+        /// <summary>
+        /// Takes a layered block's outer layer off, to slide on its own, and shows the inner block
+        /// under it. A layer leaving up moves behind the inner block, so its front goes under the
+        /// inner block's front.
+        /// </summary>
+        private void TakeOff(Transform layer, GameObject inner, Direction side)
+        {
+            layer.SetParent(transform, true);
+            inner.SetActive(true);
+            if (side != Direction.Up)
+                return;
+            foreach (var face in layer.GetComponentsInChildren<SpriteRenderer>())
+                if (face.sortingOrder == (int)DrawOrder.LayerFront)
+                    face.sortingOrder = (int)DrawOrder.RetreatingLayerFront;
         }
 
         private void Follow(Block block, Transform view, bool exactly, float ease)
@@ -96,10 +155,11 @@ namespace BlockEscape.Game
         }
 
         /// <summary>
-        /// Slides an exiting block's view towards the end of its way out at _exitSpeed, from
-        /// wherever it is shown (poked slightly into the opening, or beside it when the core
-        /// snapped it on), and removes the block from the core once there. Sideways first, onto
-        /// the line straight out, so a snapped block does not cut across the wall.
+        /// Slides what leaves (an exiting block's view, or a layered block's outer layer) towards
+        /// the end of its way out at _exitSpeed, from wherever it is shown (poked slightly into
+        /// the opening, or beside it when the core snapped it on), and completes the exit in the
+        /// core once there. Sideways first, onto the line straight out, so a snapped block does
+        /// not cut across the wall. A layer is hidden once out.
         /// </summary>
         private void Leave(Block block, Transform view, float elapsed)
         {
@@ -119,6 +179,8 @@ namespace BlockEscape.Game
             Cut(view, block.Exit, leaving.Faces);
             if (shown != leaving.End)
                 return;
+            if (block.IsLayered)
+                view.gameObject.SetActive(false); // Kept, not destroyed: the block's highlight still holds its faces.
             _puzzle.CompleteExit(block);
             _leaving.Remove(block);
         }
@@ -126,7 +188,8 @@ namespace BlockEscape.Game
         /// <summary>
         /// The way out: straight through the exit from the tile the core put the block on, until
         /// its rearmost cell is past the exit's outer edge (exit row 0..1, opening at 1, wall
-        /// beyond). Keeps each face's rectangle as built, for Cut.
+        /// beyond). Keeps each face's rectangle as built, for Cut: faces may sit in sets under the
+        /// view, at its origin, so their local rectangles are the view's.
         /// </summary>
         private (Vector2 End, List<(Transform Face, Rect Rect)> Faces) StartLeaving(Block block, Transform view)
         {
@@ -136,8 +199,11 @@ namespace BlockEscape.Game
             var step = new Cell(0, 0).Neighbor(exit.Side);
             var end = BoardView.ToTiles(block.Position) + new Vector2(step.X, step.Y) * travel;
             var faces = new List<(Transform, Rect)>();
-            foreach (Transform face in view)
+            foreach (var renderer in view.GetComponentsInChildren<SpriteRenderer>())
+            {
+                var face = renderer.transform;
                 faces.Add((face, new Rect((Vector2)face.localPosition - (Vector2)face.localScale / 2f, face.localScale)));
+            }
             return (end, faces);
         }
 
@@ -171,15 +237,16 @@ namespace BlockEscape.Game
         private const float SettledDistance = 0.001f;
 
         /// <summary>
-        /// Faces relative to the block origin: the shape shrunk by the inset at its outline,
-        /// like the core body. Each cell is split 3 x 3 (inset bands along its sides, and the
-        /// middle; see IsBody), so concave corners of shaped blocks are cut too. Within a cell,
-        /// parts are drawn as few rectangles as possible: runs along a row, stacked on the run
-        /// below when they span the same parts. A part shows a front face where no part of the
-        /// block lies right below it. The board is never rotated or scaled, so a tile offset
-        /// maps the same anywhere.
+        /// Faces relative to the block origin: the shape shrunk by inset (in tiles) at its
+        /// outline, like the core body with BodyInsetTiles. Each cell is split 3 x 3 (inset
+        /// bands along its sides, and the middle; see IsBody), so concave corners of shaped
+        /// blocks are cut too. Within a cell, parts are drawn as few rectangles as possible:
+        /// runs along a row, stacked on the run below when they span the same parts. With
+        /// fronts, a part shows a front face where no part of the block lies right below it;
+        /// without, only tops are drawn (a patch lying on the block's top). The board is never
+        /// rotated or scaled, so a tile offset maps the same anywhere.
         /// </summary>
-        private void BuildFaces(Transform view, BlockShape shape, Color color)
+        private void BuildFaces(Transform view, BlockShape shape, Color color, float inset, bool fronts, DrawOrder frontOrder, DrawOrder topOrder)
         {
             var cells = new HashSet<Cell>(shape.Cells);
             foreach (var cell in cells)
@@ -214,9 +281,9 @@ namespace BlockEscape.Game
 
                 foreach (var (i0, i1, j0, j1, front) in rects)
                 {
-                    var min = new Vector2(cell.X + PartEdge(i0), cell.Y + PartEdge(j0));
-                    var max = new Vector2(cell.X + PartEdge(i1 + 1), cell.Y + PartEdge(j1 + 1));
-                    _board.AddRaised(view, $"Cell {cell}", min, max, front, color, DrawOrder.BlockFront, DrawOrder.BlockTop);
+                    var min = new Vector2(cell.X + PartEdge(i0, inset), cell.Y + PartEdge(j0, inset));
+                    var max = new Vector2(cell.X + PartEdge(i1 + 1, inset), cell.Y + PartEdge(j1 + 1, inset));
+                    _board.AddRaised(view, fronts ? $"Cell {cell}" : $"Core {cell}", min, max, fronts && front, color, frontOrder, topOrder);
                 }
             }
         }
@@ -237,11 +304,11 @@ namespace BlockEscape.Game
                 && (dx == 0 || dy == 0 || cells.Contains(cell + new Cell(dx, dy)));
         }
 
-        /// <summary>Offset of part edge k (0..3) inside its cell: the body inset bands and the middle.</summary>
-        private static float PartEdge(int k)
-        {
-            const float inset = BlockShape.BodyInset / (float)Position.UnitsPerTile;
-            return k == 0 ? 0f : k == 1 ? inset : k == 2 ? 1f - inset : 1f;
-        }
+        /// <summary>The core body inset, in tiles.</summary>
+        private const float BodyInsetTiles = BlockShape.BodyInset / (float)Position.UnitsPerTile;
+
+        /// <summary>Offset of part edge k (0..3) inside its cell: the inset bands and the middle.</summary>
+        private static float PartEdge(int k, float inset) =>
+            k == 0 ? 0f : k == 1 ? inset : k == 2 ? 1f - inset : 1f;
     }
 }

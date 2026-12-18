@@ -328,6 +328,84 @@ namespace BlockEscape.Game.Tests
             Assert.That(redExit.Select(top => top.color), Is.All.EqualTo(Color.red));
         }
 
+        [Test]
+        public void Build_ALayeredBlock_ShowsItsOuterLayer_WithTheInnerColorInTheMiddleOfItsTop()
+        {
+            var colors = new Dictionary<ColorId, Color> { { Red, Color.red }, { Blue, Color.blue } };
+            var puzzle = new Puzzle(new LevelDefinition(GridText.ParseBoard(new[] { "." }),
+                new[] { new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0), Blue) },
+                new[] { new Exit(new Cell(0, 0), Direction.Up, 1, Red), new Exit(new Cell(0, 0), Direction.Down, 1, Blue) },
+                TimeSpan.FromMinutes(1)));
+            var view = NewBlocksView(exitSpeed: 10f);
+
+            view.Build(puzzle, _board, colors);
+
+            var top = Faces("top").Single(face => face.name.StartsWith("Cell"));
+            var core = Faces("top").Single(face => face.name.StartsWith("Core"));
+            Assert.That(top.color, Is.EqualTo(Color.red));
+            var front = Faces("front").Single();
+            Assert.That(front.color, Is.EqualTo(new Color(0.5f, 0f, 0f, 1f)));
+            Assert.That(front.sortingOrder, Is.GreaterThan((int)DrawOrder.BlockFront), "drawn over the inner block when it slides off towards the camera");
+            Assert.That(core.color, Is.EqualTo(Color.blue));
+            Assert.That(core.sortingOrder, Is.GreaterThan(top.sortingOrder));
+            AssertRect(LocalRect(core), 0.25f, 0.25f * 0.5f + 0.25f, 0.75f, 0.75f * 0.5f + 0.25f);
+            Assert.That(Faces("top").Count(), Is.EqualTo(2), "the inner block stays hidden under its layer");
+        }
+
+        [Test]
+        public void Sync_ALayeredBlocksOuterLayerSlidesOut_LeavingTheInnerBlockInPlace()
+        {
+            // Red over blue in the middle of a column: red leaves up, blue then down.
+            var colors = new Dictionary<ColorId, Color> { { Red, Color.red }, { Blue, Color.blue } };
+            var puzzle = new Puzzle(new LevelDefinition(GridText.ParseBoard(new[] { ".", ".", "." }),
+                new[] { new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 1), Blue) },
+                new[] { new Exit(new Cell(0, 2), Direction.Up, 1, Red), new Exit(new Cell(0, 0), Direction.Down, 1, Blue) },
+                TimeSpan.FromMinutes(1)));
+            var block = puzzle.Blocks[0];
+            var view = NewBlocksView(exitSpeed: 10f);
+            view.Build(puzzle, _board, colors);
+            var blockView = _blocksRoot.transform.GetChild(0);
+            var layer = blockView.Find("Outer layer");
+
+            puzzle.BeginDrag(block);
+            puzzle.DragTo(new Position(0, 1500));
+            view.Sync(0f);
+            puzzle.DragTo(new Position(0, 5000));
+            Assert.That(block.State, Is.EqualTo(BlockState.Exiting));
+            view.Sync(0.1f);
+
+            // The layer slides on up from where the block was drawn, at 10 tiles a second, towards
+            // 0.3 tiles past the opening; the blue block is shown under it and eases flush onto the
+            // top tile.
+            Assert.That(ShownY(layer), Is.EqualTo(2.5f).Within(Tolerance));
+            Assert.That(ShownY(blockView), Is.EqualTo(2f).Within(0.05f));
+            Assert.That(blockView.GetComponentsInChildren<SpriteRenderer>().Select(face => face.color.b), Is.All.GreaterThan(0f), "only blue faces left on the block");
+            Assert.That(Faces("top").Where(face => face.color == Color.blue && face.name.StartsWith("Cell")), Is.Not.Empty);
+            // Leaving up, the layer moves behind the inner block: its front goes under the inner block's.
+            var innerFront = blockView.GetComponentsInChildren<SpriteRenderer>().Single(face => face.name.EndsWith(" front"));
+            var layerFront = layer.GetComponentsInChildren<SpriteRenderer>().Single(face => face.name.EndsWith(" front"));
+            Assert.That(layerFront.sortingOrder, Is.LessThan(innerFront.sortingOrder));
+            Assert.That(block.State, Is.EqualTo(BlockState.Exiting), "still leaving");
+
+            view.Sync(0.1f);
+
+            Assert.That(block.State, Is.EqualTo(BlockState.InPlay));
+            Assert.That(block.Color, Is.EqualTo(Blue));
+            Assert.That(layer.gameObject.activeSelf, Is.False);
+            Assert.That(blockView.gameObject.activeSelf, Is.True);
+            Assert.That(Faces("top").Select(face => face.color), Is.All.EqualTo(Color.blue));
+
+            // The blue block then leaves like any block, all of it.
+            puzzle.BeginDrag(block);
+            puzzle.DragTo(new Position(0, -5000));
+            Assert.That(block.State, Is.EqualTo(BlockState.Exiting));
+            view.Sync(1f);
+
+            Assert.That(block.State, Is.EqualTo(BlockState.Removed));
+            Assert.That(blockView.gameObject.activeSelf, Is.False);
+            Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Won));
+        }
+
         private List<SpriteRenderer> BoardFaces(string piece, string face) =>
             _boardRoot.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.StartsWith(piece) && sprite.name.EndsWith(" " + face)).ToList();
 
