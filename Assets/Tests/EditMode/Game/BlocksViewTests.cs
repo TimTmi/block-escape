@@ -71,19 +71,41 @@ namespace BlockEscape.Game.Tests
 
             var tops = Faces("top").ToList();
             var fronts = Faces("front").ToList();
-            Assert.That(tops.Select(top => top.name), Is.EquivalentTo(new[] { "Cell (0, 0) top", "Cell (1, 0) top", "Cell (0, 1) top" }));
+            Assert.That(tops.Select(top => top.name), Is.EquivalentTo(new[] { "Cell (0, 0) top", "Cell (0, 0) top", "Cell (1, 0) top", "Cell (0, 1) top" }));
             Assert.That(fronts.Select(front => front.name), Is.EquivalentTo(new[] { "Cell (0, 0) front", "Cell (1, 0) front" }));
             Assert.That(tops.Select(top => top.color), Is.All.EqualTo(Color.red));
             Assert.That(fronts.Select(front => front.color), Is.All.EqualTo(new Color(0.5f, 0f, 0f, 1f)));
             Assert.That(tops.Select(top => top.sortingOrder), Is.All.GreaterThan(fronts[0].sortingOrder));
 
-            // Cell (0, 0): outline sides inset, inner sides flush; the top is lifted by the
-            // height and the front fills the gap down to the body's bottom edge.
-            var top = LocalRect(tops.Single(face => face.name == "Cell (0, 0) top"));
-            var front = LocalRect(fronts.Single(face => face.name == "Cell (0, 0) front"));
-            AssertRect(top, Inset, Inset * 0.5f + 0.25f, 1f, 0.5f + 0.25f);
-            AssertRect(front, Inset, Inset * 0.5f, 1f, Inset * 0.5f + 0.25f);
+            // Cell (0, 0): outline sides inset, inner sides flush, and the concave corner at
+            // (1, 1) cut by the inset, like the body. The top is lifted by the height and the
+            // front fills the gap down to the body's bottom edge.
+            var cornerTops = tops.Where(face => face.name == "Cell (0, 0) top").Select(LocalRect).OrderBy(rect => rect.yMin).ToList();
+            AssertRect(cornerTops[0], Inset, Inset * 0.5f + 0.25f, 1f, (1f - Inset) * 0.5f + 0.25f);
+            AssertRect(cornerTops[1], Inset, (1f - Inset) * 0.5f + 0.25f, 1f - Inset, 0.5f + 0.25f);
+            AssertRect(LocalRect(fronts.Single(face => face.name == "Cell (0, 0) front")), Inset, Inset * 0.5f, 1f, Inset * 0.5f + 0.25f);
             AssertRect(LocalRect(tops.Single(face => face.name == "Cell (1, 0) top")), 1f, Inset * 0.5f + 0.25f, 2f - Inset, 0.5f - Inset * 0.5f + 0.25f);
+            AssertRect(LocalRect(tops.Single(face => face.name == "Cell (0, 1) top")), Inset, 0.5f + 0.25f, 1f - Inset, 1f - Inset * 0.5f + 0.25f);
+        }
+
+        [Test]
+        public void Build_UnderAConcaveCorner_TheFrontFaceRunsOnToTheCorner()
+        {
+            // Shape "##" over "#.": the bottom edge of cell (1, 1) continues left past its tile
+            // to the concave corner at x = 1 - inset, so that strip needs a front face too.
+            var shape = new BlockShape(new[] { new Cell(0, 0), new Cell(0, 1), new Cell(1, 1) });
+            var puzzle = NewPuzzle(new[] { "..", ".." }, new BlockDefinition(Red, shape, new Cell(0, 0)));
+            var view = _blocksRoot.AddComponent<BlocksView>();
+
+            view.Build(puzzle, _board, Colors);
+
+            var tops = Faces("top").Where(face => face.name == "Cell (0, 1) top").Select(LocalRect).OrderBy(rect => rect.xMin).ToList();
+            var fronts = Faces("front").ToList();
+            Assert.That(tops, Has.Count.EqualTo(2));
+            AssertRect(tops[0], Inset, 0.5f + 0.25f, 1f - Inset, 1f - Inset * 0.5f + 0.25f);
+            AssertRect(tops[1], 1f - Inset, (1f + Inset) * 0.5f + 0.25f, 1f, 1f - Inset * 0.5f + 0.25f);
+            AssertRect(LocalRect(fronts.Single(face => face.name == "Cell (0, 1) front")), 1f - Inset, (1f + Inset) * 0.5f, 1f, (1f + Inset) * 0.5f + 0.25f);
+            AssertRect(LocalRect(fronts.Single(face => face.name == "Cell (1, 1) front")), 1f, (1f + Inset) * 0.5f, 2f - Inset, (1f + Inset) * 0.5f + 0.25f);
         }
 
         [Test]

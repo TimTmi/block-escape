@@ -220,6 +220,27 @@ namespace BlockEscape.Core.Tests
             Assert.That(end, Is.EqualTo(exits ? At(0, 0) : At(0, Inset)));
         }
 
+        [TestCase(1, 1, false, TestName = "Opening under the stem only: the arms stop it like a wall")]
+        [TestCase(0, 3, true, TestName = "Opening as wide as the arms: exits")]
+        public void ShapedBlock_PassesOnlyWhenEveryCellCrossesWithinTheOpening(int exitX, int length, bool exits)
+        {
+            // A T pointing down: its stem pokes into the opening first, the arms must follow.
+            var shape = GridText.ParseShape(new[]
+            {
+                "###",
+                ".#.",
+            });
+            var puzzle = Build(Board3x3, new[] { Block(Red, shape, 0, 0) },
+                new Exit(new Cell(exitX, 0), Direction.Down, length, Red));
+            var red = puzzle.Blocks[0];
+            puzzle.BeginDrag(red);
+
+            var end = puzzle.DragTo(At(0, -3));
+
+            Assert.That(red.State, Is.EqualTo(exits ? BlockState.Exiting : BlockState.InPlay));
+            Assert.That(end, Is.EqualTo(exits ? At(0, 0) : At(0, -Inset)));
+        }
+
         [Test]
         public void ExitingBlock_CannotBePickedUpAndStillObstructs()
         {
