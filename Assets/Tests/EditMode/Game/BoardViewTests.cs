@@ -63,6 +63,26 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
+        public void WorldToTiles_InvertsToWorld_OnTheFloorOrOnTheRaisedTops()
+        {
+            _root.transform.position = new Vector3(-1f, 2f, 0f);
+            var view = NewView(rowHeight: 0.5f, height: 0.25f);
+
+            Assert.That(view.WorldToTiles(new Vector3(2f, 3f, -10f)), Is.EqualTo(new Vector2(3f, 2f)));
+            // A top face is drawn 0.25 higher, half a row at this row height.
+            Assert.That(view.WorldToTiles(new Vector3(2f, 3.25f, 0f), onTop: true), Is.EqualTo(new Vector2(3f, 2f)));
+        }
+
+        [Test]
+        public void ToPosition_RoundsToTheNearestUnit_AndToTilesInvertsIt()
+        {
+            var position = BoardView.ToPosition(new Vector2(1.2504f, -0.0004f));
+
+            Assert.That(position, Is.EqualTo(new Position(1250, 0)));
+            Assert.That(BoardView.ToTiles(position), Is.EqualTo(new Vector2(1.25f, 0f)));
+        }
+
+        [Test]
         public void Build_WallsRimTheOutlineWithoutCoveringATile()
         {
             // L shape: the inner corner (1, 1) gets wall along both its sides and its corner.

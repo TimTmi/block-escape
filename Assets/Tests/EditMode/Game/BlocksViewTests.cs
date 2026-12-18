@@ -51,7 +51,7 @@ namespace BlockEscape.Game.Tests
             var puzzle = NewPuzzle(new[] { "...", "..." }, new BlockDefinition(Red, shape, new Cell(1, 0)));
             var view = _blocksRoot.AddComponent<BlocksView>();
 
-            view.Build(puzzle.Blocks, _board, Colors);
+            view.Build(puzzle, _board, Colors);
 
             var block = _blocksRoot.transform.GetChild(0);
             Assert.That(block.position, Is.EqualTo(_board.ToWorld(new Vector2(1f, 0f))));
@@ -82,7 +82,7 @@ namespace BlockEscape.Game.Tests
             _board.Build(puzzle.Board, puzzle.Exits, Colors);
             var view = _blocksRoot.AddComponent<BlocksView>();
 
-            view.Build(puzzle.Blocks, _board, Colors);
+            view.Build(puzzle, _board, Colors);
 
             var blockFront = Faces("front").Single();
             var wallFronts = _boardRoot.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name == "Wall (1, -1) front").ToList();
@@ -98,25 +98,50 @@ namespace BlockEscape.Game.Tests
                 new Exit(new Cell(0, 2), Direction.Up, 1, Red));
             var block = puzzle.Blocks[0];
             var view = _blocksRoot.AddComponent<BlocksView>();
-            view.Build(puzzle.Blocks, _board, Colors);
+            view.Build(puzzle, _board, Colors);
             var blockView = _blocksRoot.transform.GetChild(0);
 
             puzzle.BeginDrag(block);
             puzzle.DragTo(new Position(0, 1500));
-            view.Sync();
+            view.Sync(0f);
 
             Assert.That(block.Position, Is.Not.EqualTo(new Position(0, 0)));
             Assert.That(blockView.position, Is.EqualTo(_board.ToWorld(new Vector2(block.Position.X, block.Position.Y) / Position.UnitsPerTile)));
 
             puzzle.DragTo(new Position(0, 5000));
-            view.Sync();
+            view.Sync(0f);
             Assert.That(block.State, Is.EqualTo(BlockState.Exiting));
             Assert.That(blockView.gameObject.activeSelf, Is.True, "still shown while it leaves");
 
             puzzle.CompleteExit(block);
-            view.Sync();
+            view.Sync(0f);
             Assert.That(blockView.gameObject.activeSelf, Is.False);
         }
+
+        [Test]
+        public void Sync_TheDraggedBlockFollowsExactly_AReleasedOneEasesOntoItsTile()
+        {
+            var puzzle = NewPuzzle(new[] { "...." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)));
+            var block = puzzle.Blocks[0];
+            var view = _blocksRoot.AddComponent<BlocksView>();
+            view.Build(puzzle, _board, Colors);
+            var blockView = _blocksRoot.transform.GetChild(0);
+
+            puzzle.BeginDrag(block);
+            puzzle.DragTo(new Position(1400, 0));
+            view.Sync(0f);
+            Assert.That(ShownX(blockView), Is.EqualTo(1.4f).Within(Tolerance), "dragged: no lag");
+
+            puzzle.EndDrag();
+            view.Sync(0.02f);
+            float x = ShownX(blockView);
+            Assert.That(x, Is.LessThan(1.4f - Tolerance).And.GreaterThan(1f + Tolerance), "on its way to the snapped tile");
+
+            view.Sync(1f);
+            Assert.That(blockView.position, Is.EqualTo(_board.ToWorld(new Vector2(1f, 0f))), "settled exactly");
+        }
+
+        private float ShownX(Transform blockView) => _board.WorldToTiles(blockView.position).x;
 
         private static Puzzle NewPuzzle(string[] board, BlockDefinition block, params Exit[] exits)
         {

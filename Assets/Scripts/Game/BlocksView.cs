@@ -9,38 +9,58 @@ namespace BlockEscape.Game
     /// the block color and a darker front face below the cells whose bottom side is open, as
     /// tall as the walls. Each outline side is inset by BlockShape.BodyInset like the core
     /// body, so blocks keep a visible gap. Follows the core every frame: position from
-    /// Block.Position, hidden once removed.
+    /// Block.Position, hidden once removed. The dragged block follows exactly (the core
+    /// already limits its speed); any other block eases to its position, so the snap on
+    /// release slides instead of popping. That straight slide never crosses a wall: both
+    /// ends lie within tiles the block overlapped when dropped.
     /// </summary>
     public sealed class BlocksView : MonoBehaviour
     {
+        [Tooltip("How quickly a released block eases onto its tile: higher is snappier. About 3 / this many seconds to settle.")]
+        [SerializeField, Min(1f)] private float _snapSharpness = 25f;
+
         private readonly List<(Block Block, Transform View)> _views = new List<(Block, Transform)>();
+        private Puzzle _puzzle;
         private BoardView _board;
 
-        /// <summary>Creates one view per block. Call once per puzzle.</summary>
-        public void Build(IEnumerable<Block> blocks, BoardView board, IReadOnlyDictionary<ColorId, Color> colors)
+        /// <summary>Creates one view per block, shown where the block is. Call once per puzzle.</summary>
+        public void Build(Puzzle puzzle, BoardView board, IReadOnlyDictionary<ColorId, Color> colors)
         {
+            _puzzle = puzzle;
             _board = board;
-            foreach (var block in blocks)
+            foreach (var block in puzzle.Blocks)
             {
                 var view = new GameObject(block.ToString()).transform;
                 view.SetParent(transform, false);
                 BuildFaces(view, block.Shape, colors[block.Color]);
                 _views.Add((block, view));
             }
-            Sync();
+            Sync(float.PositiveInfinity);
         }
 
-        private void LateUpdate() => Sync();
+        private void LateUpdate() => Sync(Time.deltaTime);
 
-        /// <summary>Moves each view to its block's position; removed blocks are hidden.</summary>
-        public void Sync()
+        /// <summary>
+        /// Moves each view towards its block's position, elapsed seconds after the last call:
+        /// the dragged block all the way, the others eased. Removed blocks are hidden.
+        /// </summary>
+        public void Sync(float elapsed)
         {
+            float ease = 1f - Mathf.Exp(-_snapSharpness * elapsed);
             foreach (var (block, view) in _views)
             {
                 view.gameObject.SetActive(block.State != BlockState.Removed);
-                view.position = _board.ToWorld(ToTiles(block.Position));
+                var target = BoardView.ToTiles(block.Position);
+                var shown = _board.WorldToTiles(view.position);
+                shown = block == _puzzle.DraggedBlock || (target - shown).sqrMagnitude < SettledDistance * SettledDistance
+                    ? target
+                    : Vector2.Lerp(shown, target, ease);
+                view.position = _board.ToWorld(shown);
             }
         }
+
+        /// <summary>How near, in tiles, an easing view counts as arrived and jumps the rest.</summary>
+        private const float SettledDistance = 0.001f;
 
         /// <summary>
         /// Faces relative to the block origin: each cell stands on its tile, inset on the
@@ -64,8 +84,5 @@ namespace BlockEscape.Game
                 _board.AddRaised(view, $"Cell {cell}", min, max, Open(Direction.Down), color, DrawOrder.BlockFront, DrawOrder.BlockTop);
             }
         }
-
-        private static Vector2 ToTiles(Position position) =>
-            new Vector2(position.X, position.Y) / Position.UnitsPerTile;
     }
 }
