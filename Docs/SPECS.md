@@ -341,7 +341,7 @@ Menu flow is an implementation choice for this recreation, not observed.
 - **Main menu:** the game opens on it; it leads to level selection.
 - **Level selection:** one entry per level, in level order. A locked level is shown but cannot be started.
 - **Unlocking:** level 1 is always unlocked. Winning a level unlocks the next one. Unlocks last for the current launch only: nothing is saved, so every launch starts with only level 1 unlocked.
-- **In a level:** no pause menu. A corner shows two buttons: Restart (§3.14) and Back to menu (to the main menu; the attempt is dropped).
+- **In a level:** no pause menu. A corner shows two buttons: Restart (§3.14) and Levels (back to level selection; the attempt is dropped).
 - **Result panel** (win or lose): Restart, Level selection, and Next level. Next level appears only when a next level exists and is unlocked, whether by the win just now or by an earlier win in this launch (so it can appear after a loss too).
 - The level order comes from data, so adding a level stays a data-only change (§5.3).
 
