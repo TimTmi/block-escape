@@ -184,6 +184,27 @@ namespace BlockEscape.Game.Tests
             Assert.That(Faces("Exit Up", "top").Select(top => top.color), Is.All.EqualTo(Color.red));
         }
 
+        [Test]
+        public void AddExitMask_CoversWhatLiesPastTheExitsOuterEdge_TakenOnTheRaisedTops()
+        {
+            // Rows 0.5 tall, walls 0.3 tiles thick, pieces raised 0.2: the edge is 0.3 tiles
+            // past the opening, and moved up by the height wherever a block's top face crosses it.
+            var board = GridText.ParseBoard(new[] { "..", ".." });
+            var view = NewView(rowHeight: 0.5f, wallThickness: 0.3f, height: 0.2f);
+            view.Build(board, new Exit[0], Colors);
+
+            var up = view.AddExitMask(new Exit(new Cell(0, 1), Direction.Up, 2, Red), 1f);
+            var down = view.AddExitMask(new Exit(new Cell(0, 0), Direction.Down, 1, Red), 1f);
+            var right = view.AddExitMask(new Exit(new Cell(1, 0), Direction.Right, 2, Red), 0.5f);
+            var left = view.AddExitMask(new Exit(new Cell(0, 1), Direction.Left, 1, Red), 0.5f);
+
+            Assert.That(up.transform.parent, Is.EqualTo(_root.transform));
+            AssertRect(LocalRect(up.transform), 0f, 2.3f * 0.5f + 0.2f, 2f, 3.3f * 0.5f + 0.2f);
+            AssertRect(LocalRect(down.transform), 0f, -1.3f * 0.5f, 1f, -0.3f * 0.5f + 0.2f);
+            AssertRect(LocalRect(right.transform), 2.3f, 0f, 2.8f, 2f * 0.5f + 0.2f);
+            AssertRect(LocalRect(left.transform), -0.8f, 0.5f, -0.3f, 2f * 0.5f + 0.2f);
+        }
+
         private IEnumerable<SpriteRenderer> Faces(string piece, string face) =>
             _root.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.StartsWith(piece) && sprite.name.EndsWith(" " + face));
 
@@ -204,10 +225,12 @@ namespace BlockEscape.Game.Tests
         private IEnumerable<SpriteRenderer> Quads(string kind) =>
             _root.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.StartsWith(kind));
 
-        private static Rect LocalRect(SpriteRenderer sprite)
+        private static Rect LocalRect(SpriteRenderer sprite) => LocalRect(sprite.transform);
+
+        private static Rect LocalRect(Transform quad)
         {
-            var center = (Vector2)sprite.transform.localPosition;
-            var size = (Vector2)sprite.transform.localScale;
+            var center = (Vector2)quad.localPosition;
+            var size = (Vector2)quad.localScale;
             return new Rect(center - size / 2f, size);
         }
 

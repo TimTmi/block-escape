@@ -89,7 +89,9 @@ namespace BlockEscape.Core
         /// the axis nearer the drag direction goes first. Its body never overlaps a tile
         /// that is not open, nor another block's body, except the opening of an exit it can
         /// leave through: poking into one starts the block Exiting at the tile flush against
-        /// it and ends the drag. maxTravel caps how far it goes along its path in this call,
+        /// it and ends the drag. So does a block left pushed against the board edge towards an
+        /// exit it is less than half a tile beside (see SnapIntoExit), so the player need not
+        /// line it up exactly. maxTravel caps how far it goes along its path in this call,
         /// in units, so presentation can limit its speed; without it, the block goes until
         /// neither axis can move closer, so calling again with the same target changes nothing.
         /// </summary>
@@ -125,6 +127,8 @@ namespace BlockEscape.Core
                 double my = block.Position.Y - start.Y;
                 travel -= Math.Sqrt(mx * mx + my * my);
             }
+            if (DraggedBlock == block)
+                SnapIntoExit(block, target);
             return block.Position;
         }
 
@@ -222,10 +226,49 @@ namespace BlockEscape.Core
             if (exit == null)
                 return false;
 
+            StartExit(block, exit);
+            return true;
+        }
+
+        /// <summary>Drops the dragged block flush against an exit it entered and starts it leaving.</summary>
+        private void StartExit(Block block, Exit exit)
+        {
             Drop(block);
             block.State = BlockState.Exiting;
             block.Exit = exit;
-            return true;
+        }
+
+        /// <summary>
+        /// Starts the dragged block leaving when it is pushed against the board edge towards an
+        /// exit and its nearest tile is a spot it can leave from: it lies along the exit's
+        /// tiles and its way out is clear. So a block less than half a tile beside the opening
+        /// snaps onto it and leaves, instead of waiting against the wall. Pushed means target
+        /// lies further that way and the block cannot move one unit closer on that axis.
+        /// </summary>
+        private void SnapIntoExit(Block block, Position target)
+        {
+            var origin = block.Position.NearestCell();
+            var cells = block.Shape.CellsAt(origin).ToList();
+            foreach (bool alongX in new[] { true, false })
+            {
+                Advance(block, block.Position, target, alongX, 1, out bool blocked);
+                if (!blocked)
+                    continue;
+                // Compared, not subtracted: target may be anywhere, and the difference could overflow.
+                bool forwards = alongX ? target.X > block.Position.X : target.Y > block.Position.Y;
+                var side = alongX
+                    ? (forwards ? Direction.Right : Direction.Left)
+                    : (forwards ? Direction.Up : Direction.Down);
+                var exit = Exits.FirstOrDefault(candidate =>
+                    candidate.Side == side
+                    && CanExitThrough(block, candidate)
+                    && cells.Max(candidate.DistancePast) == 0
+                    && IsWayOutClear(block.Shape, origin, candidate));
+                if (exit == null)
+                    continue;
+                StartExit(block, exit);
+                return;
+            }
         }
 
         /// <summary>

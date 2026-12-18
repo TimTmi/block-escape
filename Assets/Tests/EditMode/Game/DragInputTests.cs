@@ -63,6 +63,30 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
+        public void Press_WhereALeavingBlockStillStands_PicksTheBlockBehindIt()
+        {
+            // The lower block slides out towards the camera but holds its tile until it is
+            // gone, so the point drawn on its top face is now the upper block's front.
+            var board = GridText.ParseBoard(new[] { ".", "." });
+            var puzzle = new Puzzle(new LevelDefinition(board,
+                new[]
+                {
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)),
+                    new BlockDefinition(Blue, BlockShape.Rectangle(1, 1), new Cell(0, 1)),
+                },
+                new[] { new Exit(new Cell(0, 0), Direction.Down, 1, Red), new Exit(new Cell(0, 1), Direction.Up, 1, Blue) },
+                TimeSpan.FromMinutes(1)));
+            _input.Bind(puzzle, _board, camera: null);
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+            puzzle.DragTo(new Position(0, -3 * Position.UnitsPerTile));
+            Assume.That(puzzle.Blocks[0].State, Is.EqualTo(BlockState.Exiting));
+
+            _input.Press(Top(0.5f, 0.9f));
+
+            Assert.That(puzzle.DraggedBlock, Is.SameAs(puzzle.Blocks[1]));
+        }
+
+        [Test]
         public void Press_OnAnEmptyTile_PicksNothing()
         {
             var puzzle = Bind(new[] { "..", ".." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)));
@@ -118,7 +142,7 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
-        public void Drag_IntoAMatchingExit_RemovesTheBlock_AndReleaseDoesNothing()
+        public void Drag_IntoAMatchingExit_StartsItsExit_AndReleaseDoesNothing()
         {
             var puzzle = Bind(new[] { "..." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)));
             var block = puzzle.Blocks[0];
@@ -128,9 +152,10 @@ namespace BlockEscape.Game.Tests
             _input.Drag(Top(5f, 0.5f), OneSecond);
             _input.Release();
 
-            Assert.That(block.State, Is.EqualTo(BlockState.Removed));
+            // BlocksView removes it once its way out has played.
+            Assert.That(block.State, Is.EqualTo(BlockState.Exiting));
             Assert.That(puzzle.DraggedBlock, Is.Null);
-            Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Won));
+            Assert.That(block.Position, Is.EqualTo(new Position(2000, 0)), "flush against the exit");
         }
 
         [Test]

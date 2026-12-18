@@ -82,6 +82,35 @@ namespace BlockEscape.Game
                 highlight.Step(color.HasValue && exitColor.Equals(color.Value), elapsed);
         }
 
+        /// <summary>How far walls and exits reach out from the board edge, in tiles.</summary>
+        public float WallThickness => _wallThickness;
+
+        /// <summary>
+        /// A sprite mask over what lies past an exit, as drawn: across its opening, from its
+        /// outer edge to depth tiles further out. A block sliding out through the exit, drawn
+        /// only outside masks, disappears into the exit there. The edge is taken on the raised
+        /// top face, so a block leaving towards the camera vanishes behind the exit's top, not
+        /// over its front.
+        /// </summary>
+        public SpriteMask AddExitMask(Exit exit, float depth)
+        {
+            bool alongX = exit.Side == Direction.Up || exit.Side == Direction.Down;
+            bool outward = exit.Side == Direction.Up || exit.Side == Direction.Right;
+            float edge = (alongX ? exit.Start.Y : exit.Start.X) + (outward ? 1f + _wallThickness : -_wallThickness);
+            float far = edge + (outward ? depth : -depth);
+            float from = alongX ? exit.Start.X : exit.Start.Y;
+            var min = new Vector2(from, Mathf.Min(edge, far));
+            var max = new Vector2(from + exit.Length, Mathf.Max(edge, far));
+            if (!alongX)
+            {
+                min = new Vector2(min.y, min.x);
+                max = new Vector2(max.y, max.x);
+            }
+            var lift = new Vector3(0f, _height, 0f);
+            var low = ToLocal(min) + (exit.Side == Direction.Up ? lift : Vector3.zero);
+            return SpriteQuad.CreateMask(transform, $"Exit mask {exit.Side} {exit.Start}", _tileSprite, low, ToLocal(max) + lift);
+        }
+
         /// <summary>Creates the tiles, walls and exits. Call once per board.</summary>
         public void Build(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
         {
