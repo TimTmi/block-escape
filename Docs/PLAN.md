@@ -167,8 +167,8 @@ Test gameplay rules, state transitions, and interactions independently of presen
 M1 covers only the fundamental mechanics. Each advanced mechanic below is added completely in one step: its level-data fields, core rules, presentation, and tests.
 
 - [x] Implement non-rectangular blocks: exit passage for shaped blocks, rendering, and dragging.
-- [ ] Implement static inner boundaries: level data and rendering (core collision already treats them as non-playable tiles).
-  - Exit masks: level validation lets an exit open onto an inner hole, and every exit mask hides every leaving block (no per-block mask range), so a mask can reach over playable tiles past the hole and hide part of another block leaving there. Before allowing such exits, scope each mask to its own block (per-block sorting group and mask range) or clip it at the hole.
+- [x] Implement static inner boundaries: level data and rendering (core collision already treats them as non-playable tiles).
+  - An inner wall is a `#` tile the board closes in; it is drawn as a solid raised piece, while a `#` reaching the outside is a notch in the outline. An exit may open onto an inner wall: a leaving block's own faces are cut at its exit's edge (no shared sprite masks), so its way out over the board past the wall hides nothing else.
 - [ ] Implement layered block state and layer removal.
 - [ ] Implement freed-unit progression tracking.
 - [ ] Implement locked blocks and exits.
