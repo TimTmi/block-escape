@@ -8,8 +8,9 @@ namespace BlockEscape.Game
 {
     /// <summary>
     /// Draws the static board: playable tiles, a raised wall rim along the boundary, inner walls
-    /// as solid raised pieces, and each exit as a raised stretch of wall in its color (while
-    /// locked, under a cover in the lock color with the units it still needs). Board space: a tile is one world unit
+    /// as solid raised pieces, each exit as a raised stretch of wall in its color (while
+    /// locked, under a cover in the lock color with the units it still needs), and each closed
+    /// shutter as fog over its tiles with the units it still needs, clearing once open. Board space: a tile is one world unit
     /// wide and _rowHeight units tall, which reads as a board tilted away from the camera while
     /// the view stays flat 2D. Tile (x, y) covers local (x, y * _rowHeight) to
     /// (x + 1, (y + 1) * _rowHeight); every conversion between board and world goes through
@@ -27,10 +28,13 @@ namespace BlockEscape.Game
         [Tooltip("The cover of locked blocks and exits.")]
         [SerializeField] private Color _lockColor = new Color(0.72f, 0.74f, 0.8f);
 
-        [Tooltip("The number on a lock: how many units it still needs.")]
+        [Tooltip("The fog of a closed shutter, over the tiles and blocks it hides.")]
+        [SerializeField] private Color _fogColor = new Color(0.78f, 0.82f, 0.9f);
+
+        [Tooltip("The number on a lock or shutter: how many units it still needs.")]
         [SerializeField] private Color _labelColor = new Color(0.12f, 0.13f, 0.17f);
 
-        [Tooltip("Seconds an opened lock takes to turn from the lock color to the piece's own. 0 switches at once.")]
+        [Tooltip("Seconds an opened lock takes to turn from the lock color to the piece's own, and an opened shutter to fade away. 0 switches at once.")]
         [SerializeField, Min(0f)] private float _unlockFade = 0.4f;
 
         [Tooltip("Height of a tile row relative to its width: 1 is straight top-down, lower tilts the board away.")]
@@ -51,6 +55,15 @@ namespace BlockEscape.Game
         /// <summary>Each exit with its highlight and, for a locked exit, its cover (null otherwise).</summary>
         private readonly List<(Exit Exit, Highlight Highlight, LockCover Cover)> _exits =
             new List<(Exit, Highlight, LockCover)>();
+
+        /// <summary>Each shutter with its fog, which fades like a lock's cover.</summary>
+        private readonly List<(Shutter Shutter, LockCover Cover)> _shutters = new List<(Shutter, LockCover)>();
+
+        /// <summary>Every fog puff, with the point it drifts around and where it is in its circle.</summary>
+        private readonly List<(Transform Puff, Vector3 Home, float Phase)> _puffs = new List<(Transform, Vector3, float)>();
+
+        /// <summary>Seconds of Sync since Build: the clock of the fog's drift.</summary>
+        private float _fogTime;
 
         /// <summary>The area the tiles cover, in local space; walls lie outside it. Set by Build.</summary>
         public Bounds LocalBounds { get; private set; }
@@ -90,7 +103,8 @@ namespace BlockEscape.Game
         /// Shows each exit as the puzzle has it now, elapsed seconds after the last call: a locked
         /// exit covered with the units it still needs, an opened one's cover fading out. The
         /// highlights move on towards lit for the exits the dragged block can leave through,
-        /// towards normal for the others (all of them when no block is dragged).
+        /// towards normal for the others (all of them when no block is dragged). Shutters show the
+        /// units they still need, their fog drifting, and clear once open.
         /// </summary>
         public void Sync(Puzzle puzzle, float elapsed)
         {
@@ -100,6 +114,16 @@ namespace BlockEscape.Game
                 highlight.Step(dragged != null && puzzle.CanExitThrough(dragged, exit), elapsed);
                 cover?.Step(puzzle.UnitsToUnlock(exit), elapsed);
             }
+            foreach (var (shutter, cover) in _shutters)
+                cover.Step(puzzle.UnitsToOpen(shutter), elapsed);
+            // BlocksView.Build syncs with infinite time to settle everything at once: no drift for that.
+            if (!float.IsInfinity(elapsed))
+                _fogTime = (_fogTime + elapsed) % FogDriftPeriod;
+            foreach (var (puff, home, phase) in _puffs)
+            {
+                float angle = phase + _fogTime * 2f * Mathf.PI / FogDriftPeriod;
+                puff.localPosition = home + ToLocal(new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * FogDrift);
+            }
         }
 
         /// <summary>The cover on a lock, made of the faces under root and a label, fading out at the shared unlock speed.</summary>
@@ -107,6 +131,26 @@ namespace BlockEscape.Game
 
         /// <summary>The color of the cover on locked blocks and exits.</summary>
         public Color LockColor => _lockColor;
+
+        /// <summary>How tall the number on a lock or shutter is, in tiles.</summary>
+        public const float LabelSize = 0.5f;
+
+        /// <summary>
+        /// Where the number of a lock or shutter covering these cells goes, in tiles, in the
+        /// cells' space: the middle of a rectangle; for another shape, the middle of its cell
+        /// nearest the middle of its bounding box, so it lies on the piece.
+        /// </summary>
+        public static Vector2 LabelSpot(IEnumerable<Cell> cells)
+        {
+            var list = cells.ToList();
+            int minX = list.Min(c => c.X), maxX = list.Max(c => c.X);
+            int minY = list.Min(c => c.Y), maxY = list.Max(c => c.Y);
+            var middle = new Vector2((minX + maxX + 1) / 2f, (minY + maxY + 1) / 2f);
+            if (list.Count == (maxX - minX + 1) * (maxY - minY + 1))
+                return middle;
+            var cell = list.OrderBy(c => (new Vector2(c.X + 0.5f, c.Y + 0.5f) - middle).sqrMagnitude).First();
+            return new Vector2(cell.X + 0.5f, cell.Y + 0.5f);
+        }
 
         /// <summary>
         /// A number lying flat on the raised top faces, centered on a board point (in tiles,
@@ -145,14 +189,95 @@ namespace BlockEscape.Game
             return alongX ? ToWorld(new Vector2(0f, edge)).y + _height : ToWorld(new Vector2(edge, 0f)).x;
         }
 
-        /// <summary>Creates the tiles, walls and exits, replacing whatever an earlier Build left.</summary>
-        public void Build(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
+        /// <summary>Creates the tiles, walls, exits and shutters, replacing whatever an earlier Build left.</summary>
+        public void Build(Board board, IEnumerable<Exit> exits, IEnumerable<Shutter> shutters, IReadOnlyDictionary<ColorId, Color> colors)
         {
             foreach (Transform child in transform)
                 Destroy(child.gameObject);
             _exits.Clear();
+            _shutters.Clear();
+            _puffs.Clear();
+            _fogTime = 0f;
             BuildTiles(board);
             BuildWalls(board, exits, colors);
+            BuildFog(shutters);
+        }
+
+        /// <summary>How far a fog puff drifts from its point, in tiles.</summary>
+        private const float FogDrift = 0.04f;
+
+        /// <summary>Seconds a fog puff takes to drift once around its point.</summary>
+        private const float FogDriftPeriod = 4f;
+
+        /// <summary>
+        /// Each shutter as fog over its tiles: per tile, a large soft puff in the middle and a
+        /// smaller one towards each corner, raised to the height of the blocks. They overlap into
+        /// an opaque body that thins out a little past the shutter's edge, each drifting slowly
+        /// around its point (Sync), every other one a lighter tone. The number the shutter still
+        /// needs lies on top. The blocks under it are not drawn while it is closed (BlocksView),
+        /// so the thin edge hides nothing that matters.
+        /// </summary>
+        private void BuildFog(IEnumerable<Shutter> shutters)
+        {
+            var light = Color.Lerp(_fogColor, Color.white, 0.25f);
+            var lift = new Vector3(0f, _height, 0f);
+            foreach (var shutter in shutters)
+            {
+                var root = new GameObject($"Shutter {LabelSpot(shutter.Cells)}").transform;
+                root.SetParent(transform, false);
+                foreach (var cell in shutter.Cells)
+                {
+                    // A fixed scramble of the tile, so neighboring puffs do not drift in step.
+                    float scramble = ((cell.X * 73856093) ^ (cell.Y * 19349663)) & 0xffff;
+                    var center = new Vector2(cell.X + 0.5f, cell.Y + 0.5f);
+                    for (int k = 0; k < 5; k++)
+                    {
+                        var offset = k == 0 ? Vector2.zero : new Vector2(k % 2 == 0 ? 0.25f : -0.25f, k < 3 ? 0.25f : -0.25f);
+                        float radius = k == 0 ? 0.6f : 0.45f;
+                        var home = ToLocal(center + offset) + lift;
+                        var half = ToLocal(new Vector2(radius, radius));
+                        var puff = SpriteQuad.Create(root, $"Fog {cell} {k}", PuffSprite, home - half, home + half,
+                            (k + cell.X + cell.Y) % 2 == 0 ? _fogColor : light, DrawOrder.Fog);
+                        _puffs.Add((puff.transform, home, scramble / 0xffff * 2f * Mathf.PI + k * 1.3f));
+                    }
+                }
+                var label = AddLabel(root, "Label", LabelSpot(shutter.Cells), LabelSize);
+                _shutters.Add((shutter, NewLockCover(root.gameObject, label)));
+            }
+        }
+
+        private static Sprite _puffSprite;
+
+        /// <summary>
+        /// A soft white disc one unit wide, opaque in the middle and fading to clear at its rim
+        /// (alpha 1 - r²), made once and shared by every fog puff.
+        /// </summary>
+        private static Sprite PuffSprite
+        {
+            get
+            {
+                if (_puffSprite != null)
+                    return _puffSprite;
+                const int size = 64;
+                var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+                {
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear,
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                var pixels = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                    {
+                        var d = new Vector2(x + 0.5f, y + 0.5f) / (size / 2f) - Vector2.one;
+                        pixels[y * size + x] = new Color(1f, 1f, 1f, Mathf.Max(0f, 1f - d.sqrMagnitude));
+                    }
+                texture.SetPixels(pixels);
+                texture.Apply();
+                _puffSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+                _puffSprite.hideFlags = HideFlags.HideAndDontSave;
+                return _puffSprite;
+            }
         }
 
         /// <summary>

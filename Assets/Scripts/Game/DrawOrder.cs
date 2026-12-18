@@ -12,8 +12,10 @@ namespace BlockEscape.Game
     /// leaving up, away from the camera, moves behind its inner block: its front then goes
     /// under the inner block's front (RetreatingLayerFront). A locked block's cover lies over
     /// the block and any layer (Lock just above Layer), hiding its colors; a locked exit's cover
-    /// lies just over the exit (ExitLock just above Wall). Labels (the units a lock still needs)
-    /// lie on top faces, over everything.
+    /// lies just over the exit (ExitLock just above Wall). A closed shutter's fog lies over every
+    /// block, its wisps drifting a little over the pieces around it, but under the walls, so it
+    /// stays on the board. Labels (the units a lock or shutter still needs) lie on top faces,
+    /// over everything.
     /// </summary>
     public enum DrawOrder
     {
@@ -28,6 +30,7 @@ namespace BlockEscape.Game
         LayerTop,
         LayerCore,
         LockTop,
+        Fog,
         WallTop,
         ExitLockTop,
         Label,

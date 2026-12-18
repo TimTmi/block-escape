@@ -636,7 +636,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5bbb905d6d3304fd180bfefe7fa669b9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: BlockEscape.Game::BlockEscape.Game.LevelController
-  _level: {fileID: 11400000, guid: a03ce1bfe52f43b5bac9f17a8a151624, type: 2}
+  _level: {fileID: 11400000, guid: 3ac71f8970d54f42a02b0fcceb4418c6, type: 2}
   _boardView: {fileID: 1265482642}
   _blocksView: {fileID: 1310467558}
   _dragInput: {fileID: 862103117}
@@ -708,7 +708,9 @@ MonoBehaviour:
   _alternateTileColor: {r: 0.2, g: 0.23, b: 0.31, a: 1}
   _wallColor: {r: 0.45, g: 0.49, b: 0.58, a: 1}
   _lockColor: {r: 0.72, g: 0.74, b: 0.8, a: 1}
+  _fogColor: {r: 0.78, g: 0.82, b: 0.9, a: 1}
   _labelColor: {r: 0.12, g: 0.13, b: 0.17, a: 1}
+  _unlockFade: 0.4
   _rowHeight: 0.8
   _height: 0.2
   _frontShade: 0.35

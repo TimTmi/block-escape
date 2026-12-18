@@ -26,7 +26,8 @@ namespace BlockEscape.Game
     /// against the exit; once the layer is out, the core makes the block a plain block of the
     /// inner color. A locked block is drawn under a cover in the lock color, hiding its colors,
     /// with the units it still needs on top; once the core unlocks it, the cover fades out, so
-    /// the block turns from the lock color to its own. Every set
+    /// the block turns from the lock color to its own. A block under a closed shutter is not
+    /// drawn until the shutter opens; it then shows through the shutter as it fades. Every set
     /// of faces a view moves sits at its origin, unrotated and unscaled.
     /// </summary>
     public sealed class BlocksView : MonoBehaviour
@@ -108,7 +109,7 @@ namespace BlockEscape.Game
                     // Made after the highlight, which then leaves the cover alone: a locked block is never picked up.
                     var cover = Child(view, "Lock");
                     BuildFaces(cover, block.Shape, board.LockColor, BodyInsetTiles, true, DrawOrder.LockFront, DrawOrder.LockTop);
-                    piece.Cover = board.NewLockCover(cover.gameObject, board.AddLabel(cover, "Label", LabelSpot(block.Shape), LabelSize));
+                    piece.Cover = board.NewLockCover(cover.gameObject, board.AddLabel(cover, "Label", BoardView.LabelSpot(block.Shape.Cells), BoardView.LabelSize));
                 }
                 _views.Add(piece);
             }
@@ -130,7 +131,8 @@ namespace BlockEscape.Game
         /// once past its exit, is removed from the core; a layered one's outer layer does so in its
         /// place, while the block eases flush. Removed blocks are hidden. The highlights
         /// move on too: towards lit for the dragged block and the exits of its color, towards
-        /// normal for every other. Locks show what they still need, and fade out once open. Does nothing
+        /// normal for every other. Locks show what they still need, and fade out once open. Blocks
+        /// under a closed shutter are hidden. Does nothing
         /// before Build.
         /// </summary>
         public void Sync(float elapsed)
@@ -155,28 +157,9 @@ namespace BlockEscape.Game
                     Leave(block, view, elapsed);
                 else if (block.State == BlockState.InPlay)
                     Follow(block, view, block == dragged, ease);
-                view.gameObject.SetActive(block.State != BlockState.Removed);
+                // A block under a closed shutter is not drawn: the shutter hides it, lock number included.
+                view.gameObject.SetActive(block.State != BlockState.Removed && !_puzzle.IsHidden(block));
             }
-        }
-
-        /// <summary>How tall a lock's number is, in tiles.</summary>
-        private const float LabelSize = 0.5f;
-
-        /// <summary>
-        /// Where a lock's number goes, relative to the block origin, in tiles: the middle of a
-        /// rectangular block; for a shaped one, the middle of its cell nearest the middle of its
-        /// bounding box, so it lies on the block.
-        /// </summary>
-        private static Vector2 LabelSpot(BlockShape shape)
-        {
-            var cells = shape.Cells.ToList();
-            int minX = cells.Min(c => c.X), maxX = cells.Max(c => c.X);
-            int minY = cells.Min(c => c.Y), maxY = cells.Max(c => c.Y);
-            var middle = new Vector2((minX + maxX + 1) / 2f, (minY + maxY + 1) / 2f);
-            if (cells.Count == (maxX - minX + 1) * (maxY - minY + 1))
-                return middle;
-            var cell = cells.OrderBy(c => (new Vector2(c.X + 0.5f, c.Y + 0.5f) - middle).sqrMagnitude).First();
-            return new Vector2(cell.X + 0.5f, cell.Y + 0.5f);
         }
 
         /// <summary>

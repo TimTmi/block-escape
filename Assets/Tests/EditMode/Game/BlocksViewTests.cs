@@ -116,7 +116,7 @@ namespace BlockEscape.Game.Tests
             // Pieces taller than the near wall's band (0.25 > (0.3 + inset) * 0.5): the block's
             // front reaches up into the wall's front, which stands nearer, so must cover it.
             var puzzle = NewPuzzle(new[] { ".." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(1, 0)));
-            _board.Build(puzzle.Board, puzzle.Exits, Colors);
+            _board.Build(puzzle.Board, puzzle.Exits, puzzle.Shutters, Colors);
             var view = _blocksRoot.AddComponent<BlocksView>();
 
             view.Build(puzzle, _board, Colors);
@@ -305,7 +305,7 @@ namespace BlockEscape.Game.Tests
                 new[] { new Exit(new Cell(0, 0), Direction.Left, 1, Red), new Exit(new Cell(2, 0), Direction.Right, 1, blue) },
                 TimeSpan.FromMinutes(1));
             var puzzle = new Puzzle(level);
-            _board.Build(puzzle.Board, puzzle.Exits, colors);
+            _board.Build(puzzle.Board, puzzle.Exits, puzzle.Shutters, colors);
             var view = _blocksRoot.AddComponent<BlocksView>();
             view.Build(puzzle, _board, colors);
             var red = _blocksRoot.transform.GetChild(0).GetComponentsInChildren<SpriteRenderer>();
@@ -420,7 +420,7 @@ namespace BlockEscape.Game.Tests
                 },
                 new[] { new Exit(new Cell(0, 0), Direction.Left, 1, Blue), new Exit(new Cell(1, 0), Direction.Right, 1, Red) },
                 TimeSpan.FromMinutes(1)));
-            _board.Build(puzzle.Board, puzzle.Exits, colors);
+            _board.Build(puzzle.Board, puzzle.Exits, puzzle.Shutters, colors);
             var view = _blocksRoot.AddComponent<BlocksView>();
             view.Build(puzzle, _board, colors);
             var redView = _blocksRoot.transform.GetChild(1);
@@ -449,6 +449,54 @@ namespace BlockEscape.Game.Tests
             view.Sync(0.2f);
 
             Assert.That(cover.gameObject.activeSelf, Is.False);
+            Assert.That(puzzle.BeginDrag(puzzle.Blocks[1]), Is.True);
+        }
+
+        [Test]
+        public void Sync_ABlockUnderAClosedShutter_IsHiddenUnderDriftingFog_ThenShowsAsTheFogClearsOnceOpen()
+        {
+            // Blue leaves left; the shutter over the red block on the right opens then.
+            var colors = new Dictionary<ColorId, Color> { { Red, Color.red }, { Blue, Color.blue } };
+            var puzzle = new Puzzle(new LevelDefinition(GridText.ParseBoard(new[] { "..." }),
+                new[]
+                {
+                    new BlockDefinition(Blue, BlockShape.Rectangle(1, 1), new Cell(0, 0)),
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(2, 0)),
+                },
+                new[] { new Exit(new Cell(0, 0), Direction.Left, 1, Blue), new Exit(new Cell(2, 0), Direction.Right, 1, Red) },
+                TimeSpan.FromMinutes(1),
+                new[] { new Shutter(new[] { new Cell(2, 0) }, 1) }));
+            _board.Build(puzzle.Board, puzzle.Exits, puzzle.Shutters, colors);
+            var view = _blocksRoot.AddComponent<BlocksView>();
+            view.Build(puzzle, _board, colors);
+            var redView = _blocksRoot.transform.GetChild(1);
+            var redTops = redView.GetComponentsInChildren<SpriteRenderer>().Where(face => face.name.EndsWith(" top")).ToList();
+
+            view.Sync(0f);
+
+            Assert.That(redView.gameObject.activeSelf, Is.False, "hidden by the shutter");
+            var fog = _boardRoot.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.StartsWith("Fog")).ToList();
+            Assert.That(fog, Has.Count.EqualTo(5), "a puff in the middle of the tile and one towards each corner");
+            var middle = WorldRect(fog[0]);
+            Assert.That(redTops.Select(WorldRect).All(top => middle.Contains(top.min) && middle.Contains(top.max)), Is.True, "covers the block's top");
+            Assert.That(fog.Select(puff => puff.sortingOrder), Is.All.GreaterThan(redTops.Max(top => top.sortingOrder)));
+            var before = fog.Select(puff => puff.transform.position).ToList();
+            var label = _boardRoot.GetComponentInChildren<TMP_Text>();
+            Assert.That(label.text, Is.EqualTo("1"));
+
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+            puzzle.DragTo(new Position(-5 * Position.UnitsPerTile, 0));
+            puzzle.CompleteExit(puzzle.Blocks[0]);
+            view.Sync(0.2f); // Half the default 0.4 s fade.
+
+            Assert.That(redView.gameObject.activeSelf, Is.True, "shows through the clearing fog");
+            Assert.That(fog.Select(puff => puff.color.a), Is.All.EqualTo(0.5f).Within(Tolerance));
+            Assert.That(fog.Select(puff => puff.transform.position), Is.Not.EqualTo(before), "drifting");
+            Assert.That(label.alpha, Is.EqualTo(0.5f).Within(Tolerance));
+
+            view.Sync(0.2f);
+
+            Assert.That(fog.Select(puff => puff.gameObject.activeInHierarchy), Is.All.False);
             Assert.That(puzzle.BeginDrag(puzzle.Blocks[1]), Is.True);
         }
 

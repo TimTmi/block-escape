@@ -43,7 +43,7 @@ namespace BlockEscape.Game
         {
             Puzzle = new Puzzle(_level.ToDefinition());
             var colors = _level.DisplayColors();
-            _boardView.Build(Puzzle.Board, Puzzle.Exits, colors);
+            _boardView.Build(Puzzle.Board, Puzzle.Exits, Puzzle.Shutters, colors);
             _blocksView.Build(Puzzle, _boardView, colors);
             _dragInput.Bind(Puzzle, _boardView, _camera);
             _timerView.Bind(Puzzle.Timer);

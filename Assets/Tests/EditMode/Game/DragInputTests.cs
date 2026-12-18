@@ -130,6 +130,28 @@ namespace BlockEscape.Game.Tests
         }
 
         [Test]
+        public void Press_OnAClosedShutter_PicksNothing_NotTheBlockBehindIt()
+        {
+            // The shutter over (0, 0) is drawn over the front of the blue block behind it.
+            var board = GridText.ParseBoard(new[] { "..", ".." });
+            var puzzle = new Puzzle(new LevelDefinition(board,
+                new[]
+                {
+                    new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(1, 0)),
+                    new BlockDefinition(Blue, BlockShape.Rectangle(1, 1), new Cell(0, 1)),
+                },
+                new[] { new Exit(new Cell(1, 0), Direction.Right, 1, Red), new Exit(new Cell(0, 1), Direction.Left, 1, Blue) },
+                TimeSpan.FromMinutes(1),
+                new[] { new Shutter(new[] { new Cell(0, 0) }, 1) }));
+            _input.Bind(puzzle, _board, camera: null);
+
+            // On the shutter's top; the floor point under it, (0.5, 1.4), is the blue block's front.
+            _input.Press(Top(0.5f, 0.9f));
+
+            Assert.That(puzzle.DraggedBlock, Is.Null);
+        }
+
+        [Test]
         public void Drag_KeepsTheGrabPointUnderThePointer_AndReleaseSnaps()
         {
             var puzzle = Bind(new[] { "...." }, new BlockDefinition(Red, BlockShape.Rectangle(1, 1), new Cell(0, 0)));
