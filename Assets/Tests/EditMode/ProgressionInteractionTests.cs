@@ -200,6 +200,26 @@ namespace BlockEscape.Core.Tests
         }
 
         [Test]
+        public void AUnitFreedAfterLosing_OpensTheShutterAndLock_ButNothingCanBePickedUp()
+        {
+            // SPECS §3.13: an exit animation may finish after the loss, and its unit still counts.
+            var puzzle = new Puzzle(NewLevel(opensAt: 1, blueLock: 1));
+            StartLeaving(puzzle, GreenBlock(puzzle), At(-5, 0));
+            puzzle.Advance(TimeSpan.FromSeconds(60));
+            Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Lost));
+
+            puzzle.CompleteExit(GreenBlock(puzzle));
+
+            Assert.That(puzzle.UnitsToOpen(TheShutter(puzzle)), Is.Zero);
+            Assert.That(puzzle.IsHidden(RedBlock(puzzle)), Is.False);
+            Assert.That(puzzle.UnitsToUnlock(BlueBlock(puzzle)), Is.Zero);
+            Assert.That(puzzle.BeginDrag(RedBlock(puzzle)), Is.False);
+            Assert.That(puzzle.BeginDrag(BlueBlock(puzzle)), Is.False);
+            Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Lost));
+            Assert.That(puzzle.Timer.Remaining, Is.EqualTo(TimeSpan.Zero));
+        }
+
+        [Test]
         public void ALockOnlyAHiddenBlockCouldOpen_UnderAShutterWaitingOnIt_IsRejected()
         {
             // Without the shutter, green and red free the two units blue needs; with it, red

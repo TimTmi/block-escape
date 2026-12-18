@@ -148,6 +148,25 @@ namespace BlockEscape.Core.Tests
         }
 
         [Test]
+        public void TimeRunningOutWhileTheLastBlocksLayerLeaves_Loses_AndTheBlockLeftCannotBePickedUp()
+        {
+            var puzzle = new Puzzle(Level());
+            var block = Layered(puzzle);
+            DragInto(puzzle, block, At(1, 5));
+
+            puzzle.Advance(Limit);
+            Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Lost), "the timer only stops for blocks leaving for good");
+
+            puzzle.CompleteExit(block);
+
+            Assert.That(block.State, Is.EqualTo(BlockState.InPlay));
+            Assert.That(block.Color, Is.EqualTo(Blue));
+            Assert.That(puzzle.CanMove(block), Is.False);
+            Assert.That(puzzle.BeginDrag(block), Is.False);
+            Assert.That(puzzle.Status, Is.EqualTo(PuzzleStatus.Lost));
+        }
+
+        [Test]
         public void Restart_PutsTheOuterLayerBackOn()
         {
             var level = Level();
