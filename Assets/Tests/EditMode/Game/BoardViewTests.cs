@@ -159,6 +159,31 @@ namespace BlockEscape.Game.Tests
             Assert.That(walls.Where(wall => exitArea.Any(area => area.Overlaps(wall))), Is.Empty, "no wall under an exit");
         }
 
+        [Test]
+        public void HighlightExits_LightensOnlyTheExitsOfThatColor_NullTurnsThemBack()
+        {
+            var board = GridText.ParseBoard(new[] { "..", ".." });
+            var exits = new[]
+            {
+                new Exit(new Cell(0, 1), Direction.Up, 2, Red),
+                new Exit(new Cell(1, 0), Direction.Right, 1, Blue),
+            };
+            var view = NewView(rowHeight: 0.5f, highlight: 0.5f);
+            view.Build(board, exits, Colors);
+            var wallColors = Quads("Wall").Select(face => face.color).ToList();
+
+            view.HighlightExits(Red, 0f);
+
+            Assert.That(Faces("Exit Up", "top").Select(top => top.color), Is.All.EqualTo(new Color(1f, 0.5f, 0.5f)));
+            Assert.That(Faces("Exit Up", "front").Select(front => front.color), Is.All.EqualTo(Color.Lerp(Color.Lerp(Color.red, Color.black, 0.35f), Color.white, 0.5f)));
+            Assert.That(Faces("Exit Right", "top").Select(top => top.color), Is.All.EqualTo(Color.blue));
+            Assert.That(Quads("Wall").Select(face => face.color), Is.EqualTo(wallColors));
+
+            view.HighlightExits(null, 0f);
+
+            Assert.That(Faces("Exit Up", "top").Select(top => top.color), Is.All.EqualTo(Color.red));
+        }
+
         private IEnumerable<SpriteRenderer> Faces(string piece, string face) =>
             _root.GetComponentsInChildren<SpriteRenderer>().Where(sprite => sprite.name.StartsWith(piece) && sprite.name.EndsWith(" " + face));
 
@@ -186,7 +211,7 @@ namespace BlockEscape.Game.Tests
             return new Rect(center - size / 2f, size);
         }
 
-        private BoardView NewView(float rowHeight, float wallThickness = 0.3f, float height = 0.2f)
+        private BoardView NewView(float rowHeight, float wallThickness = 0.3f, float height = 0.2f, float highlight = 0.4f)
         {
             var view = _root.AddComponent<BoardView>();
             using (var so = new SerializedObject(view))
@@ -194,6 +219,9 @@ namespace BlockEscape.Game.Tests
                 so.FindProperty("_rowHeight").floatValue = rowHeight;
                 so.FindProperty("_wallThickness").floatValue = wallThickness;
                 so.FindProperty("_height").floatValue = height;
+                so.FindProperty("_highlight.Amount").floatValue = highlight;
+                so.FindProperty("_highlight.PulseDepth").floatValue = 0f;
+                so.FindProperty("_highlight.Fade").floatValue = 0f;
                 so.ApplyModifiedPropertiesWithoutUndo();
             }
             return view;

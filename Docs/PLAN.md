@@ -151,7 +151,7 @@ Test gameplay rules, state transitions, and interactions independently of presen
 - [x] Connect dragging to core movement validation.
 - [x] Implement collision-aware movement presentation.
 - [x] Implement grid snapping on release.
-- [ ] Polish drag feel: keep the grab offset, ease the view toward the core position (turns and release snaps slide instead of popping), highlight the picked-up block and corresponding exit.
+- [x] Polish drag feel: keep the grab offset, ease the view toward the core position (turns and release snaps slide instead of popping), highlight the picked-up block and corresponding exit.
 - [ ] Animate block removal through exits.
 - [ ] Implement timer UI.
 - [ ] Implement first-move timer activation.
