@@ -176,7 +176,7 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 - [ ] Connect locks and shutters to freed-unit progression.
 - [ ] Test interactions between progression-dependent systems.
 
-#### 3.2 Consumables
+#### 3.2 Consumables (deferred)
 
 - [ ] Implement consumable inventory.
 - [ ] Implement Freeze Time.
@@ -185,7 +185,7 @@ M1 covers only the fundamental mechanics. Each advanced mechanic below is added 
 - [ ] Implement inventory consumption.
 - [ ] Implement persistent inventory across levels and retries.
 
-#### 3.3 Boosters
+#### 3.3 Boosters (deferred)
 
 - [ ] Implement pre-level booster selection.
 - [ ] Implement random booster assignment.

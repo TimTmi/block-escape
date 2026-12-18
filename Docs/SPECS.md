@@ -30,9 +30,9 @@ The goal is to deliver five increasingly difficult, playable levels inspired by 
 - Shutters and hidden board regions.
 - Static inner boundaries.
 - Timer-based gameplay.
-- Three consumable types.
-- Two pre-level booster types.
-- Persistent consumable and booster inventories.
+- Three consumable types (deferred).
+- Two pre-level booster types (deferred).
+- Persistent consumable and booster inventories (deferred).
 - Win and lose conditions.
 - Five increasingly difficult levels.
 - Replay functionality.
@@ -198,7 +198,7 @@ Timer rules (implementation reading of the rules above):
 - Verified against the reference: the first move is picking up a block. The timer starts then, even if the block does not move. A pick-up that is refused (no block, or a block that cannot move) does not start it.
 - Design choice, not observed in the reference: once no block is left in play (every block is exiting or removed), the timer stops. The level is won when the last exit animation finishes, so it cannot be lost during that animation.
 
-### 3.9 Consumables
+### 3.9 Consumables (deferred)
 
 **Three consumable types are required.**
 
@@ -220,7 +220,7 @@ Rules:
 - Eliminate Color removes the selected block corresponding to the tapped color.
 - Consumable effects must update progression requirements where applicable.
 
-### 3.10 Boosters
+### 3.10 Boosters (deferred)
 
 **Two booster types are required. Boosters are selected before entering a level and assigned to blocks at level start.**
 
