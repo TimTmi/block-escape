@@ -54,12 +54,8 @@ namespace BlockEscape.Core
         /// </summary>
         public Block BlockAt(Cell cell) => _occupancy.TryGetValue(cell, out var block) ? block : null;
 
-        /// <summary>
-        /// Whether a block may occupy this tile: playable and not covered by a parked
-        /// block. Collision asks here rather than the board, so later obstructions
-        /// (closed shutters) are added in one place.
-        /// </summary>
-        public bool IsFree(Cell cell) => Board.IsPlayable(cell) && BlockAt(cell) == null;
+        /// <summary>Whether a block may occupy this tile: open and not covered by a parked block.</summary>
+        public bool IsFree(Cell cell) => IsOpen(cell) && BlockAt(cell) == null;
 
         /// <summary>Whether the player may pick this block up: only while playing. Later rules (locks) add their check here.</summary>
         public bool CanMove(Block block) =>
@@ -88,27 +84,55 @@ namespace BlockEscape.Core
         /// Moves the dragged block from where it is towards target, which may be anywhere,
         /// and returns where it ended up. Each axis moves towards target on its own: a block
         /// blocked on one axis slides on the other at full speed, and turns at the first
-        /// opening it reaches. Where both axes are free from the start, the axis nearer the
-        /// drag direction goes first. It stops only when neither axis can move closer, so
-        /// calling again with the same target changes nothing. It never overlaps anything
-        /// that is not free, except the opening of an exit it can leave through: poking
-        /// into one starts the block Exiting at the tile flush against it and ends the drag.
+        /// opening it reaches. Where both axes are free it heads along the straight line to
+        /// target, in steps of at most StepLength, and where both are free from the start
+        /// the axis nearer the drag direction goes first. Its body never overlaps a tile
+        /// that is not open, nor another block's body, except the opening of an exit it can
+        /// leave through: poking into one starts the block Exiting at the tile flush against
+        /// it and ends the drag. maxTravel caps how far it goes along its path in this call,
+        /// in units, so presentation can limit its speed; without it, the block goes until
+        /// neither axis can move closer, so calling again with the same target changes nothing.
         /// </summary>
-        public Position DragTo(Position target)
+        public Position DragTo(Position target, int maxTravel = int.MaxValue)
         {
+            if (maxTravel < 0)
+                throw new ArgumentOutOfRangeException(nameof(maxTravel), maxTravel, "Travel cannot be negative.");
             var block = RequireDraggedBlock();
             bool xFirst = Math.Abs((long)target.X - block.Position.X) >= Math.Abs((long)target.Y - block.Position.Y);
-            // Each sweep only moves towards target, so this ends.
-            Position before;
-            do
+            double travel = maxTravel;
+            // Each step moves at least one unit towards target, so this ends.
+            while (travel > 0)
             {
-                before = block.Position;
-                if (SweepOrExit(block, target, alongX: xFirst) || SweepOrExit(block, target, alongX: !xFirst))
+                var start = block.Position;
+                double dx = Math.Abs((double)target.X - start.X);
+                double dy = Math.Abs((double)target.Y - start.Y);
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                if (distance == 0)
                     break;
+
+                // Split the step between the axes along the line to target. Whatever the first
+                // axis cannot use goes to the second, so a blocked axis does not slow the other.
+                double length = Math.Min(travel, StepLength);
+                int first = (int)Math.Ceiling(length * (xFirst ? dx : dy) / distance);
+                int second = (int)Math.Ceiling(length * (xFirst ? dy : dx) / distance);
+                if (SweepOrExit(block, target, xFirst, first, out int moved)
+                    || SweepOrExit(block, target, !xFirst, Math.Min(second + first - moved, (int)Math.Ceiling(length)), out _))
+                    break;
+                if (block.Position == start)
+                    break;
+
+                double mx = block.Position.X - start.X;
+                double my = block.Position.Y - start.Y;
+                travel -= Math.Sqrt(mx * mx + my * my);
             }
-            while (block.Position != before);
             return block.Position;
         }
+
+        /// <summary>
+        /// The longest step DragTo takes before it splits the way between the axes again,
+        /// in units: a drag through open space stays this close to the straight line.
+        /// </summary>
+        public const int StepLength = BlockShape.BodyInset;
 
         /// <summary>
         /// Drops the dragged block, snapping it to the nearest tile. Throws when no block is
@@ -157,12 +181,27 @@ namespace BlockEscape.Core
         private Block RequireDraggedBlock() =>
             DraggedBlock ?? throw new InvalidOperationException("No block is being dragged.");
 
+        /// <summary>
+        /// Whether a tile is open ground for a block: playable. Later static obstructions
+        /// (closed shutters) add their check here.
+        /// </summary>
+        private bool IsOpen(Cell cell) => Board.IsPlayable(cell);
+
+        /// <summary>
+        /// Whether the dragged block's body at position touches nothing: it overlaps open
+        /// tiles only, and no parked block's body (both bodies are inset, so twice the inset
+        /// against the parked block's tiles). Blocks pushed together touch.
+        /// </summary>
+        private bool IsClear(Block block, Position position) =>
+            block.Shape.TilesUnder(position).All(IsOpen)
+            && block.Shape.TilesUnder(position, 2 * BlockShape.BodyInset).All(cell => BlockAt(cell) == null);
+
         /// <summary>Snaps the dragged block to the nearest tile and parks it there.</summary>
         private void Drop(Block block)
         {
-            // Always free: the nearest tile's cells are a subset of the tiles the block
-            // overlaps now, and DragTo only ever leaves it where every overlapped tile is
-            // free, or pokes at most BodyInset + 1 units into an exit opening.
+            // Always free: the nearest tile's cells lie under the body with either inset,
+            // and DragTo only ever leaves it where IsClear holds, or poking at most
+            // BodyInset + 1 units into an exit opening.
             block.Position = Position.FromCell(block.Position.NearestCell());
             foreach (var cell in block.CoveredTiles)
                 _occupancy.Add(cell, block);
@@ -170,12 +209,15 @@ namespace BlockEscape.Core
         }
 
         /// <summary>
-        /// Sweeps the dragged block along one axis. If it ends poking into an exit opening it
-        /// starts leaving: it is dropped flush against the exit as Exiting, and true is returned.
+        /// Sweeps the dragged block at most limit units along one axis; moved is how far it
+        /// went. If it ends poking into an exit opening it starts leaving: it is dropped flush
+        /// against the exit as Exiting, and true is returned.
         /// </summary>
-        private bool SweepOrExit(Block block, Position target, bool alongX)
+        private bool SweepOrExit(Block block, Position target, bool alongX, int limit, out int moved)
         {
-            block.Position = Sweep(block, target, alongX);
+            var before = block.Position;
+            block.Position = Sweep(block, target, alongX, limit);
+            moved = alongX ? Math.Abs(block.Position.X - before.X) : Math.Abs(block.Position.Y - before.Y);
             var exit = ExitEntered(block, block.Position);
             if (exit == null)
                 return false;
@@ -187,43 +229,49 @@ namespace BlockEscape.Core
         }
 
         /// <summary>
-        /// Moves the block along one axis towards target and returns where it stops: blocked,
-        /// at target, poking into an exit opening, or at the first point where the other axis
-        /// can move towards target (the first chance to turn).
+        /// Moves the block at most limit units along one axis towards target and returns
+        /// where it stops: blocked, at target, at the limit, poking into an exit opening, or at
+        /// the first point where the other axis can move towards target (the first chance to turn).
         /// </summary>
-        private Position Sweep(Block block, Position target, bool alongX)
+        private Position Sweep(Block block, Position target, bool alongX, int limit)
         {
-            var position = block.Position;
+            var start = block.Position;
+            var position = start;
             while (true)
             {
-                var step = Advance(block, position, target, alongX, out bool blocked);
+                int left = limit - (alongX ? Math.Abs(position.X - start.X) : Math.Abs(position.Y - start.Y));
+                var step = Advance(block, position, target, alongX, left, out bool blocked);
                 if (step == position)
                     return position;
                 position = step;
-                if (blocked || !IsOverFreeTiles(block, position) || Advance(block, position, target, !alongX, out _) != position)
+                // One unit is enough to tell: the tiles under the body only change at edge crossings.
+                if (blocked || !IsClear(block, position) || Advance(block, position, target, !alongX, 1, out _) != position)
                     return position;
             }
         }
 
         /// <summary>
         /// One move along an axis towards target: to the next point where a body edge crosses
-        /// a tile line, or to target if nearer. The tiles under the body only change at such
-        /// points, so checking the end of the move is exact. If the end overlaps a tile that
-        /// is not free, the block stops one unit short, flush against it, and blocked is true.
-        /// Returns position when already level with target.
+        /// a tile line, or to target or maxStep units away if nearer. The tiles under the body
+        /// only change at such points, so checking the end of the move is exact. If the end
+        /// is not clear, the block stops one unit short, flush against what it hit, and
+        /// blocked is true. Returns position when already level with target or maxStep is 0.
         /// </summary>
-        private Position Advance(Block block, Position position, Position target, bool alongX, out bool blocked)
+        private Position Advance(Block block, Position position, Position target, bool alongX, int maxStep, out bool blocked)
         {
             blocked = false;
             int current = alongX ? position.X : position.Y;
             int goal = alongX ? target.X : target.Y;
-            if (current == goal)
+            if (current == goal || maxStep <= 0)
                 return position;
 
             int direction = goal > current ? 1 : -1;
             int next = NextEdgeCrossing(current, direction);
             if (direction > 0 ? next > goal : next < goal)
                 next = goal;
+            int reach = current + direction * maxStep;
+            if (direction > 0 ? next > reach : next < reach)
+                next = reach;
 
             var step = alongX ? new Position(next, position.Y) : new Position(position.X, next);
             if (Fits(block, step))
@@ -236,17 +284,23 @@ namespace BlockEscape.Core
 
         /// <summary>
         /// The nearest coordinate past current, in direction, where a body edge enters or
-        /// leaves a tile. Moving up, the far edge enters the next tile at BodyInset + 1 past a
-        /// line and the near edge leaves its tile at BodyInset before the next line; moving
-        /// down mirrors that.
+        /// leaves a tile, for either inset IsClear checks (m and 2m). Moving up, the far edge
+        /// enters the next tile at m + 1 past a line and the near edge leaves its tile at m
+        /// before the next line; moving down mirrors that.
         /// </summary>
         private static int NextEdgeCrossing(int current, int direction)
         {
-            const int u = Position.UnitsPerTile;
-            const int m = BlockShape.BodyInset;
             return direction > 0
-                ? Math.Min(NextWithRemainder(current, 1, m + 1), NextWithRemainder(current, 1, u - m))
-                : Math.Max(NextWithRemainder(current, -1, u - m - 1), NextWithRemainder(current, -1, m));
+                ? Math.Min(Crossing(BlockShape.BodyInset), Crossing(2 * BlockShape.BodyInset))
+                : Math.Max(Crossing(BlockShape.BodyInset), Crossing(2 * BlockShape.BodyInset));
+
+            int Crossing(int m)
+            {
+                const int u = Position.UnitsPerTile;
+                return direction > 0
+                    ? Math.Min(NextWithRemainder(current, 1, m + 1), NextWithRemainder(current, 1, u - m))
+                    : Math.Max(NextWithRemainder(current, -1, u - m - 1), NextWithRemainder(current, -1, m));
+            }
         }
 
         /// <summary>The nearest coordinate past current, in direction, whose remainder modulo a tile is remainder.</summary>
@@ -260,19 +314,19 @@ namespace BlockEscape.Core
         }
 
         private bool Fits(Block block, Position position) =>
-            IsOverFreeTiles(block, position) || ExitEntered(block, position) != null;
-
-        private bool IsOverFreeTiles(Block block, Position position) => block.Shape.TilesUnder(position).All(IsFree);
+            IsClear(block, position) || ExitEntered(block, position) != null;
 
         /// <summary>
         /// The exit whose opening the body pokes into at position, if the block can leave
-        /// through it: every tile under the body that is not free lies just outside that
-        /// opening, and the way out is clear. Null otherwise, including when the body is over
-        /// free tiles only.
+        /// through it: it touches no parked block, every tile under the body that is not open
+        /// lies just outside that opening, and the way out is clear. Null otherwise,
+        /// including when the body is over open tiles only.
         /// </summary>
         private Exit ExitEntered(Block block, Position position)
         {
-            var outside = block.Shape.TilesUnder(position).Where(tile => !IsFree(tile)).ToList();
+            if (block.Shape.TilesUnder(position, 2 * BlockShape.BodyInset).Any(cell => BlockAt(cell) != null))
+                return null;
+            var outside = block.Shape.TilesUnder(position).Where(tile => !IsOpen(tile)).ToList();
             if (outside.Count == 0)
                 return null;
 

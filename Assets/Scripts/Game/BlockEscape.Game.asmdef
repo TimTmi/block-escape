@@ -2,7 +2,8 @@
     "name": "BlockEscape.Game",
     "rootNamespace": "BlockEscape.Game",
     "references": [
-        "BlockEscape.Core"
+        "BlockEscape.Core",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

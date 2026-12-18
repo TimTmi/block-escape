@@ -71,6 +71,7 @@ Unverified mechanics are not required.
 - Blocks interact with other blocks, boundaries, and exits according to gameplay rules.
 - Blocks cannot rotate.
 - A block's body is slightly smaller than the tiles it occupies (about 90% per tile side), leaving a little wiggle room while dragging. It still occupies and snaps to whole tiles.
+- A dragged block's body collides with walls at the tile edge and with other blocks' bodies, so blocks pushed together touch. A gap between two blocks therefore has twice the wiggle room of a gap between walls. Design choice: what is drawn is what collides.
 
 ### 3.3 Movement
 
@@ -83,6 +84,7 @@ Unverified mechanics are not required.
 - Blocks cannot overlap other solid objects.
 - Blocks can slide along other objects when dragging direction permits it.
 - Each axis moves toward the drag position on its own, whether or not the drag is moving: a block blocked on one axis slides on the other at full speed (no friction), and turns toward the drag position at the first opening it reaches. It stops only when neither axis can move closer.
+- The block follows the drag position along that path at a limited speed (tuned in Unity), so it visibly slides around corners instead of jumping to the end of its path in one frame. Where both axes are free it heads along the straight line to the drag position. Design choice.
 - When a block could move on both axes from where it starts, it takes the axis closer to the drag direction first. Mid-slide, it still turns at the first opening.
 - Movement can occur in any direction.
 - Blocks cannot rotate.

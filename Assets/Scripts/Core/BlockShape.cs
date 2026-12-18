@@ -55,20 +55,21 @@ namespace BlockEscape.Core
         /// <summary>
         /// Every tile the block body overlaps with its origin at a sub-tile position. Touching
         /// an edge is not overlap. Equals CellsAt when the position is aligned. Each cell's body
-        /// is its tile shrunk by BodyInset on every side: against whole-tile obstacles that
-        /// collides exactly like the whole shape shrunk at its outline, because no tile fits in
-        /// the seams between cells.
+        /// is its tile shrunk by inset on every side (BodyInset by default): against
+        /// whole-tile obstacles that collides exactly like the whole shape shrunk at its
+        /// outline, because no tile fits in the seams between cells. Another block's body is
+        /// inset too, so body against body is checked with twice the inset against its tiles.
         /// </summary>
-        public IEnumerable<Cell> TilesUnder(Position position)
+        public IEnumerable<Cell> TilesUnder(Position position, int inset = BodyInset)
         {
             const int u = Position.UnitsPerTile;
             var tiles = new HashSet<Cell>();
             foreach (var cell in _cells)
             {
-                int left = position.X + cell.X * u + BodyInset;
-                int bottom = position.Y + cell.Y * u + BodyInset;
-                int right = left + u - 2 * BodyInset;
-                int top = bottom + u - 2 * BodyInset;
+                int left = position.X + cell.X * u + inset;
+                int bottom = position.Y + cell.Y * u + inset;
+                int right = left + u - 2 * inset;
+                int top = bottom + u - 2 * inset;
                 for (int x = Position.TileFloor(left); x <= Position.TileFloor(right - 1); x++)
                     for (int y = Position.TileFloor(bottom); y <= Position.TileFloor(top - 1); y++)
                         tiles.Add(new Cell(x, y));

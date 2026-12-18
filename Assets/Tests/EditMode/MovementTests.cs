@@ -78,12 +78,13 @@ namespace BlockEscape.Core.Tests
         }
 
         [Test]
-        public void DragTo_StopsFlushAgainstAnotherBlock()
+        public void DragTo_StopsWithItsBodyTouchingAnotherBlocksBody()
         {
             var puzzle = Build(OpenBoard, Square(Red, 0, 0), Square(Blue, 3, 0));
             puzzle.BeginDrag(puzzle.Blocks[0]);
 
-            Assert.That(puzzle.DragTo(At(3.5, 0)), Is.EqualTo(At(2 + Inset, 0)), "body flush against blue");
+            // Both bodies are inset, so red's tile reaches two insets into blue's.
+            Assert.That(puzzle.DragTo(At(3.5, 0)), Is.EqualTo(At(2 + 2 * Inset, 0)), "body touching blue's body");
         }
 
         [Test]
@@ -183,6 +184,59 @@ namespace BlockEscape.Core.Tests
         }
 
         [Test]
+        public void DragTo_WithMaxTravel_TurnsIntoTheGapAtThatSpeedInsteadOfJumping()
+        {
+            const int maxTravel = 250;
+            var puzzle = Build(WallWithGap, Square(Red, 0, 2));
+            var red = puzzle.Blocks[0];
+            puzzle.BeginDrag(red);
+
+            for (int frame = 1; frame <= 40; frame++)
+            {
+                var before = red.Position;
+                puzzle.DragTo(At(3, 0), maxTravel);
+                double moved = Math.Sqrt(Math.Pow(red.Position.X - before.X, 2) + Math.Pow(red.Position.Y - before.Y, 2));
+                Assert.That(moved, Is.LessThanOrEqualTo(maxTravel + Puzzle.StepLength), $"frame {frame}");
+            }
+            Assert.That(red.Position, Is.EqualTo(At(3, 0)), "arrives in the end");
+        }
+
+        [Test]
+        public void DragTo_WithMaxTravel_InOpenSpace_HeadsAlongTheStraightLine()
+        {
+            var puzzle = Build(OpenBoard, Square(Red, 0, 0));
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+
+            var end = puzzle.DragTo(At(3, 2), 1000);
+
+            // Distance from the line through (0, 0) and (3, 2), and along it.
+            double across = Math.Abs(2.0 * end.X - 3.0 * end.Y) / Math.Sqrt(13);
+            double along = (3.0 * end.X + 2.0 * end.Y) / Math.Sqrt(13);
+            Assert.That(across, Is.LessThanOrEqualTo(Puzzle.StepLength));
+            Assert.That(along, Is.EqualTo(1000).Within(Puzzle.StepLength));
+        }
+
+        [Test]
+        public void DragTo_NegativeMaxTravel_ThrowsAndZeroChangesNothing()
+        {
+            var puzzle = Build(OpenBoard, Square(Red, 0, 0));
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => puzzle.DragTo(At(2, 0), -1));
+            Assert.That(puzzle.DragTo(At(2, 0), 0), Is.EqualTo(At(0, 0)));
+        }
+
+        [TestCase(0.9, true, TestName = "Body touching both bodies: goes through")]
+        [TestCase(0.89, false, TestName = "Body over the left block's body: waits on it")]
+        public void DragTo_GapBetweenTwoBlocks_HasTheWiggleOfBothInsets(double fingerX, bool goesThrough)
+        {
+            var puzzle = Build(new[] { "...", "...", "..." }, Square(Red, 0, 2), Square(Blue, 0, 1), Square(Blue, 2, 1));
+            puzzle.BeginDrag(puzzle.Blocks[0]);
+
+            Assert.That(puzzle.DragTo(At(fingerX, 0)), Is.EqualTo(At(fingerX, goesThrough ? 0 : 2 - 2 * Inset)));
+        }
+
+        [Test]
         public void DragTo_SlidingAlongAWall_TurnsIntoTheFirstGap()
         {
             // Column x = 1 has gaps at rows 1 and 3. The first leads into a pocket, so taking
@@ -239,7 +293,7 @@ namespace BlockEscape.Core.Tests
             var puzzle = Build(OpenBoard, Block(Red, lShape, 0, 0), Square(Blue, 2, 1));
             puzzle.BeginDrag(puzzle.Blocks[0]);
 
-            Assert.That(puzzle.DragTo(At(3, 0)), Is.EqualTo(At(1 + Inset, 0)));
+            Assert.That(puzzle.DragTo(At(3, 0)), Is.EqualTo(At(1 + 2 * Inset, 0)));
         }
 
         [Test]
@@ -286,7 +340,7 @@ namespace BlockEscape.Core.Tests
 
             puzzle.BeginDrag(blue);
             puzzle.DragTo(At(3, 1));
-            Assert.That(puzzle.DragTo(At(0, 1)), Is.EqualTo(At(2 - Inset, 1)));
+            Assert.That(puzzle.DragTo(At(0, 1)), Is.EqualTo(At(2 - 2 * Inset, 1)));
         }
 
         [Test]

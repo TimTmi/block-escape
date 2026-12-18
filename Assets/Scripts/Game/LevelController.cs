@@ -5,13 +5,15 @@ namespace BlockEscape.Game
 {
     /// <summary>
     /// Runs one level: builds the core Puzzle from the level asset and sets up the views
-    /// that draw it. An invalid level throws InvalidLevelException listing every error.
+    /// that draw it and the input that drags its blocks. An invalid level throws
+    /// InvalidLevelException listing every error.
     /// </summary>
     public sealed class LevelController : MonoBehaviour
     {
         [SerializeField] private LevelAsset _level;
         [SerializeField] private BoardView _boardView;
         [SerializeField] private BlocksView _blocksView;
+        [SerializeField] private DragInput _dragInput;
         [SerializeField] private Camera _camera;
 
         [Tooltip("Free space kept around the board, in tiles.")]
@@ -24,7 +26,8 @@ namespace BlockEscape.Game
             Puzzle = new Puzzle(_level.ToDefinition());
             var colors = _level.DisplayColors();
             _boardView.Build(Puzzle.Board, Puzzle.Exits, colors);
-            _blocksView.Build(Puzzle.Blocks, _boardView, colors);
+            _blocksView.Build(Puzzle, _boardView, colors);
+            _dragInput.Bind(Puzzle, _boardView, _camera);
             FitCamera();
         }
 

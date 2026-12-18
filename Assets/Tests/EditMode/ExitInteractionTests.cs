@@ -182,7 +182,7 @@ namespace BlockEscape.Core.Tests
             Assert.That(puzzle.BeginDrag(red), Is.False);
 
             puzzle.BeginDrag(blue);
-            Assert.That(puzzle.DragTo(At(2, 2)), Is.EqualTo(At(Inset, 2)), "stops against the exiting block");
+            Assert.That(puzzle.DragTo(At(2, 2)), Is.EqualTo(At(2 * Inset, 2)), "stops touching the exiting block");
         }
 
         [Test]

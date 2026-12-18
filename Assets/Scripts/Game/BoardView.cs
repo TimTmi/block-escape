@@ -45,6 +45,25 @@ namespace BlockEscape.Game
         /// <summary>A board point, in tiles, in world space.</summary>
         public Vector3 ToWorld(Vector2 tiles) => transform.TransformPoint(ToLocal(tiles));
 
+        /// <summary>
+        /// The board point, in tiles, under a world point (z ignored): the inverse of ToWorld.
+        /// With onTop, the point is taken on the raised top faces instead of the board floor,
+        /// so it names the piece whose top is drawn there.
+        /// </summary>
+        public Vector2 WorldToTiles(Vector3 world, bool onTop = false)
+        {
+            var local = transform.InverseTransformPoint(world);
+            return new Vector2(local.x, (local.y - (onTop ? _height : 0f)) / _rowHeight);
+        }
+
+        /// <summary>A core position as a board point, in tiles.</summary>
+        public static Vector2 ToTiles(Position position) =>
+            new Vector2(position.X, position.Y) / Position.UnitsPerTile;
+
+        /// <summary>A board point, in tiles, as the nearest core position.</summary>
+        public static Position ToPosition(Vector2 tiles) =>
+            new Position(Mathf.RoundToInt(tiles.x * Position.UnitsPerTile), Mathf.RoundToInt(tiles.y * Position.UnitsPerTile));
+
         /// <summary>Creates the tiles, walls and exits. Call once per board.</summary>
         public void Build(Board board, IEnumerable<Exit> exits, IReadOnlyDictionary<ColorId, Color> colors)
         {
